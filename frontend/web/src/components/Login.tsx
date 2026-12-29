@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { getServiceConfig } from '@cloistr/collab-common/config';
 import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
-import { Header } from '@cloistr/ui';
+import { Header, LoginModal } from '@cloistr/ui';
 import { useAuth } from '../contexts/AuthContext';
 import { Mail, Key, Fingerprint } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -28,6 +28,7 @@ const PASSKEY_AUTOFILL_RENEW_MS = 4 * 60 * 1000;
 export default function Login({ notice }: { notice?: React.ReactNode }) {
   const { login, loginWithNostr, getLightningChallenge, loginWithLightning, loginWithWebAuthn, loginWithWebAuthnDiscoverable, startPasskeyAutofill, isWebAuthnAvailable, loading } = useAuth();
   const [authMethod, setAuthMethod] = useState<'email' | 'nostr' | 'lightning' | 'passkey'>('email');
+  const [cloistrOpen, setCloistrOpen] = useState(false);
   const [lightningAddress, setLightningAddress] = useState('');
   const [lightningChallenge, setLightningChallenge] = useState<LightningChallenge | null>(null);
   const [lightningSignature, setLightningSignature] = useState('');
@@ -166,10 +167,22 @@ export default function Login({ notice }: { notice?: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh flex flex-col bg-cloistr-bg">
+      {/* The shared Header renders no Sign In when signed-out auth comes without
+          onSignIn, so it opens the same Cloistr sign-in as the page's button,
+          the way Space wires it. */}
       <Header
         activeServiceId="vault"
-        auth={{ authenticated: false }}
+        auth={{ authenticated: false, onSignIn: () => setCloistrOpen(true) }}
         signerUrl={getServiceConfig().signerUrl}
+      />
+      <LoginModal
+        isOpen={cloistrOpen}
+        onClose={() => setCloistrOpen(false)}
+        signerUrl={getServiceConfig().signerUrl}
+        mode="session"
+        // Signing in sets the shared Cloistr session cookie; reloading lets
+        // Vault's signer check pick it up and open the account.
+        onSession={() => { window.location.assign('/'); }}
       />
       <div className="flex-1 flex items-center justify-center">
       <div className="max-w-md w-full space-y-8 p-8">
@@ -192,6 +205,20 @@ export default function Login({ notice }: { notice?: React.ReactNode }) {
                 {notice}
               </div>
             )}
+            <button
+              type="button"
+              className="btn-primary w-full"
+              style={{ minHeight: '44px' }}
+              onClick={() => setCloistrOpen(true)}
+            >
+              Sign in with Cloistr
+            </button>
+            <div className="flex items-center gap-3 text-xs text-cloistr-text-muted">
+              <div className="h-px flex-1 bg-cloistr-border" />
+              or
+              <div className="h-px flex-1 bg-cloistr-border" />
+            </div>
+
             {/* Auth Method Toggle */}
             <div className="grid grid-cols-2 gap-1 bg-cloistr-bg-hover rounded-lg p-1">
               <button
