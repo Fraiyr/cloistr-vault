@@ -10,7 +10,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { X, Upload, FileText, AlertCircle, Check } from 'lucide-react';
 import { useVault } from '../contexts/VaultContext';
 import toast from 'react-hot-toast';
-import { parseVaultExport, type ExportedItem } from '../vaultExport';
+import { parseVaultExport, MAX_IMPORT_BYTES, type ExportedItem } from '../vaultExport';
 
 type Format = 'cloistr-json' | 'keepass-xml' | 'keepass-csv' | '1password-csv' | 'generic-csv';
 
@@ -264,6 +264,11 @@ export default function ImportModal({ isOpen, onClose }: ImportModalProps) {
     setParsed(null);
     setSelected(new Set());
     setImported(false);
+
+    if (file.size > MAX_IMPORT_BYTES) {
+      setParseError(`This file is ${Math.ceil(file.size / (1024 * 1024))} MB. Vault imports files up to 50 MB.`);
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = (e) => {
