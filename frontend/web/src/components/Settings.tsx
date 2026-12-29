@@ -19,6 +19,9 @@ interface WebAuthnCredential {
   backup_state: boolean;
 }
 
+/** A refusal faster than this was not a person dismissing the prompt. */
+const PASSKEY_NOT_HERE_MS = 1000;
+
 export default function Settings() {
   const { user, sessionMode, deleteAccount, accountDeletionImpact, verifyNIP05, lookupNIP05, registerWebAuthnCredential, listWebAuthnCredentials, deleteWebAuthnCredential, updateWebAuthnCredential, isWebAuthnAvailable } = useAuth();
   const [registering, setRegistering] = useState(false);
@@ -96,12 +99,21 @@ export default function Settings() {
    */
   const handleEnableVaultUnlock = async (credentialId: string, name: string) => {
     setBusyCredential(credentialId);
+    const started = Date.now();
     try {
       await enrollPasskeyUnlock(credentialId, name);
       toast.success(`"${name}" can now unlock your vault`);
     } catch (error: any) {
       if (error instanceof PrfCancelledError) {
-        return; // User dismissed the prompt.
+        // vault-keys K7: browsers refuse at once, with the same error as a
+        // dismissal, when no authenticator here holds this one passkey. A
+        // person takes longer than that to dismiss a prompt.
+        if (Date.now() - started < PASSKEY_NOT_HERE_MS) {
+          toast.error(
+            "This device doesn't have that passkey. Use the device or security key it was made on, or add a passkey on this device."
+          );
+        }
+        return;
       }
       toast.error(
         error instanceof PrfUnsupportedError
