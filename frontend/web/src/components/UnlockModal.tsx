@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Lock, Eye, EyeOff, LogOut, Fingerprint } from 'lucide-react';
-import { useVault } from '../contexts/VaultContext';
+import { useVault, UNLOCK_UNREACHABLE_MESSAGE } from '../contexts/VaultContext';
 import { useAuth } from '../contexts/AuthContext';
 
 interface UnlockModalProps {
@@ -8,7 +8,7 @@ interface UnlockModalProps {
 }
 
 export default function UnlockModal({ onUnlock }: UnlockModalProps) {
-  const { isLocked, unlock, unlockWithPasskey, passkeyUnlockAvailable, loading } = useVault();
+  const { isLocked, unlockWithReason, unlockWithPasskey, passkeyUnlockAvailable, loading } = useVault();
   const { logout, user } = useAuth();
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -32,13 +32,18 @@ export default function UnlockModal({ onUnlock }: UnlockModalProps) {
       return;
     }
 
-    const success = await unlock(password);
-    if (success) {
+    const result = await unlockWithReason(password);
+    if (result === 'ok') {
       setPassword('');
       onUnlock?.();
-    } else {
+    } else if (result === 'unreachable') {
+      // Keep what was typed: the password was never checked.
+      setError(UNLOCK_UNREACHABLE_MESSAGE);
+    } else if (result === 'wrong-password') {
       setError('Invalid master password');
       setPassword('');
+    } else {
+      setError('Could not unlock the vault. Try again.');
     }
   };
 

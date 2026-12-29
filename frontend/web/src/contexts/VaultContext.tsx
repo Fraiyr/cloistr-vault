@@ -37,6 +37,12 @@ export interface VaultFolder {
   created_at: string;
 }
 
+/** How an unlock attempt ended. */
+export type UnlockResult = 'ok' | 'wrong-password' | 'unreachable' | 'failed';
+
+/** Shown when unlock never got an answer from the server. */
+export const UNLOCK_UNREACHABLE_MESSAGE = 'Could not reach Vault. Your password was not checked. Try again.';
+
 export interface VaultData {
   entries: VaultEntry[];
   folders: VaultFolder[];
@@ -54,6 +60,9 @@ interface VaultContextType {
   loading: boolean;
   saving: boolean;
   unlock: (masterPassword: string) => Promise<boolean>;
+  /** Like unlock, but says why it failed, so the unlock screen can tell a
+   *  wrong password from a server it could not reach (vault-keys K1). */
+  unlockWithReason: (masterPassword: string) => Promise<UnlockResult>;
   /** Unlocks using an enrolled passkey via the WebAuthn PRF extension. */
   unlockWithPasskey: () => Promise<boolean>;
   /** True when this vault has at least one passkey enrolled for unlock. */
@@ -375,10 +384,12 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const unlock = async (password: string): Promise<boolean> => {
+  const unlock = async (password: string): Promise<boolean> => (await unlockWithReason(password)) === 'ok';
+
+  const unlockWithReason = async (password: string): Promise<UnlockResult> => {
     if (!token && sessionMode !== 'signer') {
       toast.error('Please log in first');
-      return false;
+      return 'failed';
     }
 
     const signOuts = signOutsRef.current;
@@ -388,11 +399,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
       if (session === null) {
         toast.error('Invalid master password');
-        return false;
+        return 'wrong-password';
       }
       if (signOuts !== signOutsRef.current) {
         vaultCrypto.wipe(session);
-        return false;
+        return 'failed';
       }
 
       openSession(session);
@@ -414,15 +425,20 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       } else {
         toast.success('Vault unlocked');
       }
-      return true;
+      return 'ok';
     } catch (error: any) {
       console.error('Unlock error:', error);
+      // No answer from the server: the password was never checked.
+      if (!error?.response && (error?.code === 'ERR_NETWORK' || error?.code === 'ECONNABORTED' || error?.code === 'ETIMEDOUT')) {
+        toast.error(UNLOCK_UNREACHABLE_MESSAGE);
+        return 'unreachable';
+      }
       toast.error(
         error instanceof vaultCrypto.VaultFormatError
           ? 'This vault is in an unrecognised format'
           : 'Failed to unlock vault'
       );
-      return false;
+      return 'failed';
     } finally {
       setLoading(false);
     }
@@ -650,6 +666,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     loading,
     saving,
     unlock,
+    unlockWithReason,
     unlockWithPasskey,
     passkeyUnlockAvailable: enrolledPasskeys.length > 0,
     enrollPasskeyUnlock,
