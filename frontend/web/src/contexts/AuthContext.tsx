@@ -6,6 +6,24 @@ import { getServiceConfig } from '@cloistr/collab-common/config';
 import { deriveAuthKey, normalizeEmail } from '../crypto/vault';
 import { ORIGIN_EVENT_TAG, withProof } from '../services/reauth';
 
+/** Shown when a request never got an answer, so it is not mistaken for a refusal. */
+const UNREACHABLE_MESSAGE = 'Could not reach Vault. Check your connection and try again.';
+
+/**
+ * The message for a failed auth request: the server's own words when it
+ * answered, UNREACHABLE_MESSAGE when the request never got an answer, and
+ * `fallback` otherwise (an error raised before any request was sent).
+ */
+function authErrorMessage(error: any, fallback: string): string {
+  if (error?.response) {
+    return error.response.data?.message || error.response.data?.error || fallback;
+  }
+  if (error?.code === 'ERR_NETWORK' || error?.code === 'ECONNABORTED' || error?.code === 'ETIMEDOUT') {
+    return UNREACHABLE_MESSAGE;
+  }
+  return fallback;
+}
+
 /** A team the account owns that other people are in. */
 export interface TeamLoss { id: string; name: string; other_members: number; shared_folders: number }
 /** A share of one of the account's folders that other people have. */
@@ -403,7 +421,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       toast.success('Successfully logged in!');
     } catch (error: any) {
-      const message = error.response?.data?.message || error.response?.data?.error || 'Login failed';
+      const message = authErrorMessage(error, 'Login failed');
       toast.error(message);
       throw error;
     } finally {
@@ -518,7 +536,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       toast.success('Account created successfully! Please log in.');
     } catch (error: any) {
-      const message = error.response?.data?.message || error.response?.data?.error || 'Registration failed';
+      const message = authErrorMessage(error, 'Registration failed');
       toast.error(message);
       throw error;
     } finally {
