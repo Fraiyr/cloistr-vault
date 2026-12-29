@@ -426,8 +426,9 @@ export default function VaultEntryModal({
 
                   {/* Name */}
                   <div className="space-y-2">
-                    <label className="text-sm font-medium">Name *</label>
+                    <label htmlFor="entry-name" className="text-sm font-medium">Name *</label>
                     <input
+                      id="entry-name"
                       type="text"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
@@ -446,8 +447,9 @@ export default function VaultEntryModal({
                   {/* Folder picker */}
                   {folders.length > 0 && (
                     <div className="space-y-2">
-                      <label className="text-sm font-medium">Folder</label>
+                      <label htmlFor="entry-folder" className="text-sm font-medium">Folder</label>
                       <select
+                        id="entry-folder"
                         value={folderId}
                         onChange={(e) => setFolderId(e.target.value)}
                         className="input w-full"
@@ -463,9 +465,10 @@ export default function VaultEntryModal({
                   {/* Type-specific fields */}
                   {config.fields.map((fieldName) => (
                     <div key={fieldName} className="space-y-2">
-                      <label className="text-sm font-medium">{config.fieldLabels[fieldName]}</label>
+                      <label htmlFor={`entry-field-${fieldName}`} className="text-sm font-medium">{config.fieldLabels[fieldName]}</label>
                       <div className="relative">
                         <input
+                          id={`entry-field-${fieldName}`}
                           type={isPasswordField(fieldName) && !showPassword[fieldName] ? 'password' : 'text'}
                           value={fields[fieldName] || ''}
                           onChange={(e) => handleFieldChange(fieldName, e.target.value)}
@@ -515,8 +518,9 @@ export default function VaultEntryModal({
                   {/* Notes (not for TOTP) */}
                   {type !== 'totp' && (
                     <div className="space-y-2">
-                      <label className="text-sm font-medium">Notes</label>
+                      <label htmlFor="entry-notes" className="text-sm font-medium">Notes</label>
                       <textarea
+                        id="entry-notes"
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
                         placeholder={type === 'note' ? 'Enter your secure note...' : 'Optional notes...'}

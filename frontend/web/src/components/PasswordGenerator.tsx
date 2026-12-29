@@ -171,10 +171,11 @@ export default function PasswordGenerator({ isOpen, onClose, onUse }: PasswordGe
           {/* Length slider */}
           <div className="space-y-2">
             <div className="flex justify-between text-sm">
-              <label className="font-medium">Length</label>
+              <label htmlFor="generator-length" className="font-medium">Length</label>
               <span className="font-mono font-bold text-cloistr-primary-text">{options.length}</span>
             </div>
             <input
+              id="generator-length"
               type="range"
               min={Math.max(minLength, 4)}
               max={128}
