@@ -1,0 +1,64 @@
+Status: REQUIREMENTS DRAFT
+Owner: cloistr-vault
+Tier: none
+Signed-requirements:
+Signed-design:
+
+# Tasks: Cloistr Vault, baseline
+
+Rule: an item is checked ONLY with an `Evidence:` line naming what was run
+and what came back. An item left unchecked carries a `Blocked:` line.
+
+Order: bugs and missing tests first (no sign-off needed), worst for users
+first. Then changes that need the signed requirements.
+
+## Bugs and missing tests (no sign-off)
+
+- [ ] T1. R5: sign-in that cannot reach the server says so. Fail-first test
+  in `AuthContext.zkLogin.test.tsx`. Live re-check with the auth routes
+  blocked.
+  Blocked: not started.
+- [ ] T2. R34: export includes folders, and importing a Cloistr export keeps
+  them. Fail-first round-trip test.
+  Blocked: not started.
+- [ ] T3. R19: labels tied to fields on sign-up, sign-in, item editor and
+  generator. Fail-first `getByLabelText` tests.
+  Blocked: not started.
+- [ ] T4. R2: sign-up says it worked. Fail-first test.
+  Blocked: not started.
+- [ ] T5. R39: "Passkey added" message and the list refreshed. Fail-first
+  test.
+  Blocked: not started.
+- [ ] T6. R33: the empty-vault import button names every format.
+  Blocked: not started.
+- [ ] T7. Missing tests for working features: R13 (types), R15 (delete),
+  R16 (favourite), R20/R22 (search, filters), R23 (copy), R28 (folders).
+  Blocked: not started.
+- [ ] T8. R47: remove committed build output, backup copies and the demo
+  apps.
+  Blocked: not started.
+
+## Changes (after requirements are signed)
+
+- [ ] T9. R41: new vaults start empty.
+  Blocked: needs signed requirements.
+- [ ] T10. R35: export warning dialog.
+  Blocked: needs signed requirements.
+- [ ] T11. R24: clipboard cleared after 30 s.
+  Blocked: needs signed requirements.
+- [ ] T12. R21: search covers notes. R17: favourites filter.
+  Blocked: needs signed requirements.
+- [ ] T13. R29/R30: folder rename, and delete that says what moves.
+  Blocked: needs signed requirements.
+- [ ] T14. R9: remove the Nostr sign-up tab.
+  Blocked: needs signed requirements.
+- [ ] T15. R27: generator from the dashboard.
+  Blocked: needs signed requirements.
+- [ ] T16. R37: recovery codes in Settings.
+  Blocked: needs signed requirements.
+- [ ] T17. R36: Teams page, first slice (list, create, approve or reject).
+  Blocked: needs signed requirements; key-moving parts need `vault-keys`.
+- [ ] T18. R48: Playwright walk in CI.
+  Blocked: needs signed requirements.
+- [ ] T19. Each item re-checked on the live site after it ships.
+  Blocked: nothing shipped yet.
