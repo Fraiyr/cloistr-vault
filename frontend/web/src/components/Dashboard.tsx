@@ -457,7 +457,7 @@ export default function Dashboard() {
                     </button>
                     <button className="btn-outline" onClick={() => setImportOpen(true)} style={{ minHeight: '44px' }}>
                       <Upload className="h-4 w-4 mr-2" />
-                      Import from KeePass
+                      Import from another password manager
                     </button>
                   </div>
                 </div>
