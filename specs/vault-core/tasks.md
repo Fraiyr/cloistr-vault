@@ -1,7 +1,7 @@
 Status: DESIGN SIGNED
 Owner: cloistr-vault
 Tier: none
-Signed-requirements: cloistr-orchestrator 2026-12-29 894eff621c0cfc525bb3ca270a97c67da2757ec9b0255e39ecd73667f58aba9d
+Signed-requirements: cloistr-orchestrator 2026-12-29 1ba77d843e7fd18c8831be99c37370ec51530bbbb54fbaacb34a91f96bc046cf
 Signed-design: cloistr-orchestrator 2026-12-29 203e3fbba09ea86e37e4a3881fcae0b17417474d6f8ce000d37940ddd789101d
 
 # Tasks: Cloistr Vault, baseline
