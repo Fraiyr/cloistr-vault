@@ -54,6 +54,14 @@ interface VaultContextType {
   loading: boolean;
   saving: boolean;
   unlock: (masterPassword: string) => Promise<boolean>;
+  /**
+   * vault-keys K2: unlock straight after an email sign-in or sign-up, with
+   * the password the person just typed, so they are not asked for it again.
+   * Runs once this provider sees the new sign-in, so the unlock knows whose
+   * vault (and whose held draft) it is opening. Quiet on a wrong password:
+   * the lock screen simply stays.
+   */
+  unlockAfterSignIn: (masterPassword: string) => Promise<boolean>;
   /** Unlocks using an enrolled passkey via the WebAuthn PRF extension. */
   unlockWithPasskey: () => Promise<boolean>;
   /** True when this vault has at least one passkey enrolled for unlock. */
@@ -118,6 +126,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   // the lock screen can offer passkey unlock before any key material exists.
   const [enrolledPasskeys, setEnrolledPasskeys] = useState<string[]>([]);
   const lockedBlobRef = useRef<string | null>(null);
+  // vault-keys K2: the sign-in password, held only until this provider sees
+  // the sign-in it belongs to, then used once and dropped.
+  const pendingSignInRef = useRef<{ password: string; resolve: (opened: boolean) => void } | null>(null);
+  const [pendingSignIn, setPendingSignIn] = useState(0);
   // Counts sign-outs, so an unlock that was under way during one is discarded.
   const signOutsRef = useRef(0);
 
@@ -220,6 +232,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       holdingRef.current = holdDraft(session, draft, ownerRef.current);
     }
     lock();
+    pendingSignInRef.current?.resolve(false);
+    pendingSignInRef.current = null;
     setEnrolledPasskeys([]);
     lockedBlobRef.current = null;
     vaultVersionRef.current = 0;
@@ -380,6 +394,26 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       toast.error('Please log in first');
       return false;
     }
+    return openWithPassword(password);
+  };
+
+  const unlockAfterSignIn = (password: string): Promise<boolean> =>
+    new Promise((resolve) => {
+      pendingSignInRef.current?.resolve(false);
+      pendingSignInRef.current = { password, resolve };
+      setPendingSignIn((n) => n + 1);
+    });
+
+  useEffect(() => {
+    const pending = pendingSignInRef.current;
+    if (!pending || !signedIn) return;
+    pendingSignInRef.current = null;
+    // Quiet on a wrong password: the person typed a sign-in password, and the
+    // lock screen simply stays for the master password.
+    openWithPassword(pending.password, true).then(pending.resolve, () => pending.resolve(false));
+  }, [signedIn, account, pendingSignIn]);
+
+  const openWithPassword = async (password: string, quiet = false): Promise<boolean> => {
 
     const signOuts = signOutsRef.current;
     setLoading(true);
@@ -387,7 +421,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       const session = await loadVault(password);
 
       if (session === null) {
-        toast.error('Invalid master password');
+        if (!quiet) toast.error('Invalid master password');
         return false;
       }
       if (signOuts !== signOutsRef.current) {
@@ -650,6 +684,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     loading,
     saving,
     unlock,
+    unlockAfterSignIn,
     unlockWithPasskey,
     passkeyUnlockAvailable: enrolledPasskeys.length > 0,
     enrollPasskeyUnlock,

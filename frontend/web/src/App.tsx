@@ -104,9 +104,10 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
 /** The login page, saying why when the server ended the session. */
 function LoginPage() {
   const { sessionEnded } = useAuth();
-  const { draftHeld } = useVault();
+  const { draftHeld, unlockAfterSignIn } = useVault();
   return (
     <Login
+      onPasswordSignIn={unlockAfterSignIn}
       notice={
         sessionEnded && (
           <>
@@ -123,6 +124,12 @@ function LoginPage() {
       }
     />
   );
+}
+
+/** Sign-up, opening the new vault without asking for the password again. */
+function RegisterPage() {
+  const { unlockAfterSignIn } = useVault();
+  return <Register onPasswordSignIn={unlockAfterSignIn} />;
 }
 
 // App Routes component - must be inside AuthProvider
@@ -142,7 +149,7 @@ function AppRoutes() {
         path="/register"
         element={
           <PublicRoute>
-            <Register />
+            <RegisterPage />
           </PublicRoute>
         }
       />

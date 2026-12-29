@@ -25,7 +25,14 @@ interface LightningChallenge {
  */
 const PASSKEY_AUTOFILL_RENEW_MS = 4 * 60 * 1000;
 
-export default function Login({ notice }: { notice?: React.ReactNode }) {
+export default function Login({
+  notice,
+  onPasswordSignIn,
+}: {
+  notice?: React.ReactNode;
+  /** Opens the vault with the password just used to sign in (vault-keys K2). */
+  onPasswordSignIn?: (password: string) => Promise<unknown>;
+}) {
   const { login, loginWithNostr, getLightningChallenge, loginWithLightning, loginWithWebAuthn, loginWithWebAuthnDiscoverable, startPasskeyAutofill, isWebAuthnAvailable, loading } = useAuth();
   const [authMethod, setAuthMethod] = useState<'email' | 'nostr' | 'lightning' | 'passkey'>('email');
   const [lightningAddress, setLightningAddress] = useState('');
@@ -91,6 +98,9 @@ export default function Login({ notice }: { notice?: React.ReactNode }) {
   const onEmailSubmit = async (data: LoginForm) => {
     try {
       await login(data.email, data.password);
+      // One entry: the sign-in password is the master password. If this
+      // fails, the lock screen still asks for it as before.
+      await onPasswordSignIn?.(data.password);
     } catch (error) {
       // Error handling is done in AuthContext
     }

@@ -119,12 +119,17 @@ async function unlock() {
   await waitFor(() => expect(screen.queryByText('Unlock Your Vault')).toBeNull(), { timeout: 15000 });
 }
 
-async function signIn() {
+async function signIn(password = PASSWORD) {
   await screen.findByText('Welcome to Cloistr Vault');
   type(document.querySelector('input[name=email]')!, nextLogin.user.email);
-  type(document.querySelector('input[type=password]')!, PASSWORD);
+  type(document.querySelector('input[type=password]')!, password);
   fireEvent.click(document.querySelector('button[type=submit]')!);
   await waitFor(() => expect(window.location.pathname).not.toBe('/login'), { timeout: 15000 });
+}
+
+/** vault-keys K2: the sign-in password has opened the vault, no second entry. */
+async function opened() {
+  await waitFor(() => expect(screen.queryByText('Unlock Your Vault')).toBeNull(), { timeout: 15000 });
 }
 
 async function typeNewItem() {
@@ -155,8 +160,8 @@ describe('when the server ends the session', () => {
 
     await signIn();
     expect(window.location.pathname).toBe('/settings');
-    // Signing in is not unlocking: the old key is gone.
-    expect(await screen.findByText('Unlock Your Vault')).toBeTruthy();
+    // The old key is gone; the sign-in password opens the vault again (vault-keys K2).
+    await opened();
   }, 60000);
 
   it('keeps an item whose save hit the ended session, encrypted, and reopens it', async () => {
@@ -176,8 +181,7 @@ describe('when the server ends the session', () => {
     expect(leaving.defaultPrevented).toBe(true);
 
     await signIn();
-    expect(screen.queryByDisplayValue(TYPED)).toBeNull();
-    await unlock();
+    await opened();
     expect(await screen.findByDisplayValue(TYPED, {}, { timeout: 15000 })).toBeTruthy();
     expect(screen.getByDisplayValue('New item')).toBeTruthy();
 
@@ -208,8 +212,14 @@ describe('when the server ends the session', () => {
     expect(await screen.findByText(/unsaved item is kept, encrypted/)).toBeTruthy();
     expect(document.body.innerHTML).not.toContain('stored-secret');
 
-    await signIn();
-    fireEvent.click(await screen.findByRole('button', { name: /passkey/i }));
+    // A sign-in password that does not open the vault leaves the lock screen,
+    // without calling it a wrong master password.
+    await signIn('not-the-master-password');
+    const passkey = await screen.findByRole('button', { name: /passkey/i });
+    // The quiet attempt with the sign-in password finishes first.
+    await waitFor(() => expect(passkey).not.toBeDisabled(), { timeout: 15000 });
+    fireEvent.click(passkey);
+    expect(toast.error).not.toHaveBeenCalledWith('Invalid master password');
     expect(await screen.findByText('Edit Item')).toBeTruthy();
     expect(screen.getByDisplayValue(TYPED)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Custom' }));
@@ -225,8 +235,8 @@ describe('when the server ends the session', () => {
     await screen.findByText(/unsaved item is kept, encrypted/);
 
     nextLogin = { token: 'token-bob', user: BOB };
-    await signIn();
-    await unlock(); // the same master password, so only the account differs
+    await signIn(); // the same master password, so only the account differs
+    await opened();
     expect(await screen.findByText('Your vault is empty')).toBeTruthy();
     expect(screen.queryByDisplayValue(TYPED)).toBeNull();
 
@@ -238,7 +248,7 @@ describe('when the server ends the session', () => {
     // Its owner can still come back for it.
     nextLogin = { token: 'token-3', user: ALICE };
     await signIn();
-    await unlock();
+    await opened();
     expect(await screen.findByDisplayValue(TYPED, {}, { timeout: 15000 })).toBeTruthy();
   }, 60000);
 
@@ -260,7 +270,7 @@ describe('when the server ends the session', () => {
       endSession();
       await backgroundRequest();
       await signIn();
-      await unlock();
+      await opened();
       expect(slow).toHaveBeenCalledTimes(1);
       expect(screen.queryByDisplayValue(TYPED)).toBeNull();
       await act(async () => release());
@@ -346,6 +356,7 @@ it('logging out locks the vault, so the next account does not see it', async () 
 
   nextLogin = { token: 'token-bob', user: BOB };
   await signIn();
-  expect(await screen.findByText('Unlock Your Vault')).toBeTruthy();
+  await opened();
+  expect(await screen.findByText('Your vault is empty')).toBeTruthy();
   expect(screen.queryByText('Existing item')).toBeNull();
 }, 60000);

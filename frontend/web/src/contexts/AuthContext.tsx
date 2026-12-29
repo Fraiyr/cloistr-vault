@@ -60,7 +60,8 @@ interface AuthContextType {
   loginWithNostr: () => Promise<void>;
   getLightningChallenge: (lightningAddress: string) => Promise<LightningChallenge>;
   loginWithLightning: (k1: string, signature: string, linkingKey: string) => Promise<void>;
-  register: (email: string, password: string, vaultData: string) => Promise<void>;
+  /** Resolves true when the new account is also signed in (vault-keys K2). */
+  register: (email: string, password: string, vaultData: string) => Promise<boolean>;
   registerWithNostr: (publicKey: string, vaultData: string) => Promise<void>;
   verifyNIP05: (nip05Address: string) => Promise<void>;
   lookupNIP05: (nip05Address: string) => Promise<NIP05LookupResult>;
@@ -509,14 +510,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = async (email: string, password: string, vaultData: string) => {
     try {
       setLoading(true);
-      await axios.post('/auth/register', {
+      const response = await axios.post('/auth/register', {
         method: 'email',
         email: normalizeEmail(email),
         auth_key: await deriveAuthKey(email, password),
         vault_data: vaultData,
       });
 
-      toast.success('Account created successfully! Please log in.');
+      // The server signs the new account in. Use that session rather than
+      // making the person sign in and type the password again (vault-keys K2).
+      const { token: newToken, user: newUser } = response?.data ?? {};
+      if (typeof newToken === 'string' && newToken && newUser) {
+        setToken(newToken);
+        setUser(newUser);
+        localStorage.setItem('vault_token', newToken);
+        localStorage.setItem('vault_user', JSON.stringify(newUser));
+        axios.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
+        toast.success('Account created');
+        return true;
+      }
+      toast.success('Account created. Sign in to open your vault.');
+      return false;
     } catch (error: any) {
       const message = error.response?.data?.message || error.response?.data?.error || 'Registration failed';
       toast.error(message);

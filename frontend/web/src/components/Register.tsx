@@ -14,7 +14,12 @@ interface RegisterForm {
   confirmPassword: string;
 }
 
-export default function Register() {
+export default function Register({
+  onPasswordSignIn,
+}: {
+  /** Opens the new vault with the password just chosen (vault-keys K2). */
+  onPasswordSignIn?: (password: string) => Promise<unknown>;
+} = {}) {
   const { register: registerUser, loading } = useAuth();
   const navigate = useNavigate();
   const [authMethod, setAuthMethod] = useState<'email' | 'nostr'>('email');
@@ -53,8 +58,12 @@ export default function Register() {
       // about a second — the submit button is already disabled by `loading`.
       const encryptedVaultData = await createInitialEnvelope(createInitialVault(), data.password);
 
-      await registerUser(data.email, data.password, encryptedVaultData);
-      navigate('/login');
+      const signedIn = await registerUser(data.email, data.password, encryptedVaultData);
+      if (signedIn) {
+        await onPasswordSignIn?.(data.password);
+      } else {
+        navigate('/login');
+      }
     } catch (error) {
       // Error handling is done in AuthContext
     }
