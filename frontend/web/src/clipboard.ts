@@ -1,0 +1,73 @@
+/**
+ * Copying a secret, and clearing it again (vault-core R24, design signed
+ * 2026-12-29).
+ *
+ * After 30 s the clipboard is read and cleared only if it still holds the
+ * copied value, so whatever the person copied since is left alone. Browsers
+ * refuse clipboard access to a page without focus, and after copying the
+ * person is usually in another window, so the check waits for focus to come
+ * back when it has none. If the clipboard cannot be read, it is left alone and
+ * the person is told the secret is still there. "Clipboard cleared" is said
+ * only after the clipboard really was cleared.
+ */
+
+export const CLEAR_AFTER_MS = 30_000;
+
+export interface ClipboardNotices {
+  /** A plain notice, e.g. a toast. */
+  info: (message: string) => void;
+}
+
+export interface ClipboardEnv {
+  clipboard: Pick<Clipboard, 'writeText' | 'readText'>;
+  hasFocus: () => boolean;
+  onFocusOnce: (fn: () => void) => void;
+  setTimer: (fn: () => void, ms: number) => void;
+}
+
+const browserEnv = (): ClipboardEnv => ({
+  clipboard: navigator.clipboard,
+  hasFocus: () => document.hasFocus(),
+  onFocusOnce: (fn) => window.addEventListener('focus', fn, { once: true }),
+  setTimer: (fn, ms) => { window.setTimeout(fn, ms); },
+});
+
+/**
+ * Writes `value` to the clipboard and schedules the clear. `what` names the
+ * secret in messages ("password", "code"). Resolves once the copy is done;
+ * a failed copy rejects, as writeText does.
+ */
+export async function copySecret(
+  value: string,
+  what: string,
+  notices: ClipboardNotices,
+  env: ClipboardEnv = browserEnv(),
+): Promise<void> {
+  await env.clipboard.writeText(value);
+
+  const stillThere = () => notices.info(`The ${what} is still on your clipboard`);
+
+  const attempt = async () => {
+    if (!env.hasFocus()) {
+      env.onFocusOnce(() => { void attempt(); });
+      return;
+    }
+    let current: string;
+    try {
+      current = await env.clipboard.readText();
+    } catch {
+      stillThere();
+      return;
+    }
+    if (current !== value) return; // Something else was copied since: leave it.
+    try {
+      await env.clipboard.writeText('');
+    } catch {
+      stillThere();
+      return;
+    }
+    notices.info('Clipboard cleared');
+  };
+
+  env.setTimer(() => { void attempt(); }, CLEAR_AFTER_MS);
+}
