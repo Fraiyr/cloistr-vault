@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useVault, VaultEntry } from '../contexts/VaultContext';
 import { Globe, StickyNote, CreditCard, User, Star, Eye, EyeOff, Copy, ExternalLink, Shield, Plus, Lock, Search, PanelLeftClose, PanelLeft, Timer, Download, Upload, Paperclip, Settings2, CheckCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -108,6 +108,28 @@ export default function Dashboard() {
   const [auditOpen, setAuditOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [exportWarningOpen, setExportWarningOpen] = useState(false);
+  const exportButtonRef = useRef<HTMLButtonElement>(null);
+  const exportCancelRef = useRef<HTMLButtonElement>(null);
+  const exportConfirmRef = useRef<HTMLButtonElement>(null);
+  // The warning holds keyboard focus while open: Cancel first, Tab and
+  // Shift+Tab stay inside, Escape closes, and focus returns to Export.
+  useEffect(() => {
+    if (exportWarningOpen) exportCancelRef.current?.focus();
+  }, [exportWarningOpen]);
+  const closeExportWarning = () => {
+    setExportWarningOpen(false);
+    exportButtonRef.current?.focus();
+  };
+  const exportWarningKeys = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeExportWarning();
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      const next = document.activeElement === exportCancelRef.current ? exportConfirmRef.current : exportCancelRef.current;
+      next?.focus();
+    }
+  };
   // On small screens the details panel is shown by toggling — avoids the
   // two-column layout eating the full width.
   const [showDetails, setShowDetails] = useState(false);
@@ -323,6 +345,7 @@ export default function Dashboard() {
             {vaultData && vaultData.entries.length > 0 && (
               <>
                 <button
+                  ref={exportButtonRef}
                   onClick={() => setExportWarningOpen(true)}
                   className="btn-outline text-sm"
                   style={{ minHeight: '44px' }}
@@ -785,6 +808,7 @@ export default function Dashboard() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="export-warning-title"
+            onKeyDown={exportWarningKeys}
             className="card w-full max-w-md p-6 space-y-4"
           >
             <h2 id="export-warning-title" className="text-lg font-semibold">Export your vault?</h2>
@@ -793,13 +817,14 @@ export default function Dashboard() {
               can read them. Keep it somewhere safe, and delete it when you no longer need it.
             </p>
             <div className="flex justify-end gap-2">
-              <button className="btn-outline text-sm" style={{ minHeight: '44px' }} onClick={() => setExportWarningOpen(false)}>
+              <button ref={exportCancelRef} className="btn-outline text-sm" style={{ minHeight: '44px' }} onClick={closeExportWarning}>
                 Cancel
               </button>
               <button
+                ref={exportConfirmRef}
                 className="btn-primary text-sm"
                 style={{ minHeight: '44px' }}
-                onClick={() => { setExportWarningOpen(false); handleExport(); }}
+                onClick={() => { closeExportWarning(); handleExport(); }}
               >
                 Export plain-text file
               </button>

@@ -57,3 +57,26 @@ it('asks before writing a plain-text export, and writes it only when confirmed',
   fireEvent.click(await screen.findByRole('button', { name: 'Export plain-text file' }));
   expect(createUrl).toHaveBeenCalledTimes(1);
 }, 60000);
+
+it('keeps keyboard focus inside the warning, and Escape closes it', async () => {
+  const vault = { entries: [{ id: 'a', type: 'login', name: 'GitHub', fields: {}, notes: '', favorite: false, created_at: T, updated_at: T }], folders: [] };
+  mockedAxios.get.mockResolvedValue({ data: { encrypted_data: await vaultCrypto.createInitialEnvelope(vault, PASSWORD), version: 1 } });
+  render(<MemoryRouter><CryptoProvider><VaultProvider><Unlocked /></VaultProvider></CryptoProvider></MemoryRouter>);
+  const exportButton = await screen.findByTitle('Export vault', {}, { timeout: 15000 });
+  fireEvent.click(exportButton);
+  const dialog = await screen.findByRole('dialog', { name: /export/i });
+  const cancel = screen.getByRole('button', { name: 'Cancel' });
+  const confirm = screen.getByRole('button', { name: 'Export plain-text file' });
+
+  await waitFor(() => expect(document.activeElement).toBe(cancel));
+  fireEvent.keyDown(dialog, { key: 'Tab' });
+  expect(document.activeElement).toBe(confirm);
+  fireEvent.keyDown(dialog, { key: 'Tab' });
+  expect(document.activeElement).toBe(cancel);
+  fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+  expect(document.activeElement).toBe(confirm);
+
+  fireEvent.keyDown(dialog, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: /export/i })).toBeNull());
+  expect(document.activeElement).toBe(exportButton);
+}, 60000);
