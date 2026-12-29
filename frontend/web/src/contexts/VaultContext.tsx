@@ -70,6 +70,8 @@ interface VaultContextType {
   deleteEntry: (id: string) => Promise<void>;
   toggleFavorite: (id: string) => Promise<void>;
   addFolder: (name: string) => Promise<VaultFolder>;
+  /** Renames a folder. Its id, and so its items, are unchanged (vault-core R29). */
+  renameFolder: (id: string, name: string) => Promise<void>;
   deleteFolder: (id: string) => Promise<void>;
   lastActivityTime: number;
   resetActivityTimer: () => void;
@@ -625,6 +627,18 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     return folder;
   };
 
+  const renameFolder = async (id: string, name: string): Promise<void> => {
+    const current = openVault();
+    const trimmed = name.trim();
+    if (!trimmed) throw new Error('Folder name is required');
+    await saveVault({
+      ...current,
+      folders: current.folders.map((f) => (f.id === id ? { ...f, name: trimmed } : f)),
+    });
+    toast.success('Folder renamed');
+    resetActivityTimer();
+  };
+
   const deleteFolder = async (id: string): Promise<void> => {
     const current = openVault();
 
@@ -661,6 +675,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     deleteEntry,
     toggleFavorite,
     addFolder,
+    renameFolder,
     deleteFolder,
     lastActivityTime,
     resetActivityTimer,

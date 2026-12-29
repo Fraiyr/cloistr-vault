@@ -10,7 +10,7 @@
  * show "No results found".
  */
 import React, { useState } from 'react';
-import { Folder, FolderPlus, Trash2, Check, X } from 'lucide-react';
+import { Folder, FolderPlus, Trash2, Check, X, Pencil } from 'lucide-react';
 import { useVault } from '../contexts/VaultContext';
 import type { VaultFolder } from '../contexts/VaultContext';
 import toast from 'react-hot-toast';
@@ -21,9 +21,11 @@ interface FolderTreeProps {
 }
 
 export default function FolderTree({ selectedFolderId, onSelectFolder }: FolderTreeProps) {
-  const { vaultData, isLocked, addFolder, deleteFolder } = useVault();
+  const { vaultData, isLocked, addFolder, renameFolder, deleteFolder } = useVault();
   const [isCreating, setIsCreating] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
 
   const folders: VaultFolder[] = vaultData?.folders ?? [];
 
@@ -52,8 +54,43 @@ export default function FolderTree({ selectedFolderId, onSelectFolder }: FolderT
     }
   };
 
+  const handleStartRename = (folder: VaultFolder) => {
+    setRenamingId(folder.id);
+    setRenameValue(folder.name);
+  };
+
+  const handleCancelRename = () => {
+    setRenamingId(null);
+    setRenameValue('');
+  };
+
+  const handleSubmitRename = async (folder: VaultFolder) => {
+    const name = renameValue.trim();
+    if (!name) {
+      toast.error('Folder name is required');
+      return;
+    }
+    if (name === folder.name) {
+      handleCancelRename();
+      return;
+    }
+    try {
+      await renameFolder(folder.id, name);
+      handleCancelRename();
+    } catch (err) {
+      console.error('Failed to rename folder:', err);
+      toast.error('Could not rename the folder. Try again.');
+    }
+  };
+
   const handleDelete = async (folder: VaultFolder) => {
-    if (!window.confirm(`Delete folder "${folder.name}"? Entries inside will move to All Items.`)) {
+    // vault-core R30: say what happens to the items before deleting.
+    const count = (vaultData?.entries ?? []).filter((e) => e.folder_id === folder.id).length;
+    const items =
+      count === 0
+        ? 'It is empty.'
+        : `Its ${count} item${count === 1 ? '' : 's'} stay${count === 1 ? 's' : ''} in your vault, with no folder.`;
+    if (!window.confirm(`Delete the folder "${folder.name}"? ${items}`)) {
       return;
     }
     try {
@@ -87,7 +124,39 @@ export default function FolderTree({ selectedFolderId, onSelectFolder }: FolderT
       </div>
 
       {/* Folder list */}
-      {folders.map((folder) => (
+      {folders.map((folder) => renamingId === folder.id ? (
+        <div key={folder.id} className="flex items-center gap-1 px-3 py-1">
+          <Folder className="h-4 w-4 text-cloistr-text-muted flex-shrink-0" />
+          <input
+            type="text"
+            aria-label="Folder name"
+            className="flex-1 min-w-0 px-2 py-1 text-sm bg-transparent border rounded focus:outline-none focus:ring-1 focus:ring-cloistr-primary"
+            value={renameValue}
+            onChange={(e) => setRenameValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleSubmitRename(folder);
+              if (e.key === 'Escape') handleCancelRename();
+            }}
+            autoFocus
+          />
+          <button
+            className="p-1 hover:bg-cloistr-bg-hover rounded"
+            onClick={() => handleSubmitRename(folder)}
+            aria-label="Save folder name"
+            title="Save"
+          >
+            <Check className="h-3 w-3 text-cloistr-success" />
+          </button>
+          <button
+            className="p-1 hover:bg-cloistr-bg-hover rounded"
+            onClick={handleCancelRename}
+            aria-label="Cancel rename"
+            title="Cancel"
+          >
+            <X className="h-3 w-3 text-cloistr-error" />
+          </button>
+        </div>
+      ) : (
         <div
           key={folder.id}
           className={`flex items-center px-3 py-1.5 rounded-md cursor-pointer group transition-colors ${
@@ -99,12 +168,25 @@ export default function FolderTree({ selectedFolderId, onSelectFolder }: FolderT
         >
           <Folder className="h-4 w-4 mr-2 flex-shrink-0" />
           <span className="flex-1 text-sm truncate">{folder.name}</span>
+          {/* Always visible on touch screens, which have no hover. */}
           <button
-            className="p-1 rounded opacity-0 group-hover:opacity-100 hover:bg-cloistr-bg-hover/50"
+            className="p-1 rounded md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 hover:bg-cloistr-bg-hover/50"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleStartRename(folder);
+            }}
+            aria-label={`Rename folder ${folder.name}`}
+            title="Rename folder"
+          >
+            <Pencil className="h-3 w-3 text-cloistr-text-muted" />
+          </button>
+          <button
+            className="p-1 rounded md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 hover:bg-cloistr-bg-hover/50"
             onClick={(e) => {
               e.stopPropagation();
               handleDelete(folder);
             }}
+            aria-label={`Delete folder ${folder.name}`}
             title="Delete folder"
           >
             <Trash2 className="h-3 w-3 text-cloistr-error" />
