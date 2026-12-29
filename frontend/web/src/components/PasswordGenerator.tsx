@@ -239,7 +239,7 @@ export default function PasswordGenerator({ isOpen, onClose, onUse }: PasswordGe
         {/* Footer */}
         <div className="p-4 border-t border-cloistr-border flex gap-2 flex-shrink-0">
           <button onClick={onClose} className="btn-outline flex-1" style={{ minHeight: '44px' }}>
-            Cancel
+            {onUse ? 'Cancel' : 'Done'}
           </button>
           {onUse && (
             <button
