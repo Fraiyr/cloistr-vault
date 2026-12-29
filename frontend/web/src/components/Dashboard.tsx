@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useVault, VaultEntry } from '../contexts/VaultContext';
-import { Globe, StickyNote, CreditCard, User, Star, Eye, EyeOff, Copy, ExternalLink, Shield, Plus, Lock, Search, PanelLeftClose, PanelLeft, Timer, Download, Upload, Paperclip, Settings2, CheckCircle } from 'lucide-react';
+import { KeyRound, Globe, StickyNote, CreditCard, User, Star, Eye, EyeOff, Copy, ExternalLink, Shield, Plus, Lock, Search, PanelLeftClose, PanelLeft, Timer, Download, Upload, Paperclip, Settings2, CheckCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import VaultEntryModal from './VaultEntryModal';
 import FolderTree from './FolderTree';
 import SecurityAudit from './SecurityAudit';
 import ImportModal from './ImportModal';
 import { buildExport } from '../vaultExport';
+import PasswordGenerator from './PasswordGenerator';
 import { totp, totpSecondsRemaining } from '../crypto/totp';
 import { passwordStrength } from '../crypto/password-strength';
 
@@ -132,6 +133,8 @@ export default function Dashboard() {
       next?.focus();
     }
   };
+  // vault-core R27: the generator on its own, not only inside an item.
+  const [generatorOpen, setGeneratorOpen] = useState(false);
   // On small screens the details panel is shown by toggling — avoids the
   // two-column layout eating the full width.
   const [showDetails, setShowDetails] = useState(false);
@@ -339,6 +342,16 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={() => setGeneratorOpen(true)}
+              className="btn-outline text-sm"
+              style={{ minHeight: '44px' }}
+              aria-label="Generate password"
+              title="Generate password"
+            >
+              <KeyRound className="h-4 w-4 mr-1 sm:mr-2" />
+              <span className="hidden sm:inline">Generate</span>
+            </button>
             <button
               onClick={() => setImportOpen(true)}
               className="btn-outline text-sm"
@@ -851,6 +864,8 @@ export default function Dashboard() {
           </div>
         </div>
       )}
+
+      <PasswordGenerator isOpen={generatorOpen} onClose={() => setGeneratorOpen(false)} />
     </div>
   );
 }
