@@ -361,7 +361,6 @@ coldforge-vault/
 ├── frontend/
 │   ├── web/                     # React web app
 │   ├── mobile/                  # React Native
-│   ├── mobile-expo/             # Expo version
 │   ├── desktop/                 # Electron
 │   └── browser-extension/       # Chrome/Firefox
 ├── deployments/
