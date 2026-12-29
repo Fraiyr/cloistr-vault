@@ -77,7 +77,7 @@ function StrengthBadge({ password }: { password?: string }) {
 }
 
 export default function Dashboard() {
-  const { vaultData, isLocked, saving, addEntry, updateEntry, deleteEntry, toggleFavorite, restoredDraft, clearRestoredDraft } = useVault();
+  const { vaultData, isLocked, saving, addEntry, updateEntry, deleteEntry, toggleFavorite, restoredDraft, clearRestoredDraft, lock } = useVault();
   const [selectedEntry, setSelectedEntry] = useState<VaultEntry | null>(null);
   const [showPasswords, setShowPasswords] = useState<Record<string, boolean>>({});
   const [modalOpen, setModalOpen] = useState(false);
@@ -345,6 +345,17 @@ export default function Dashboard() {
                 </button>
               </>
             )}
+            {/* vault-keys K3: lock now, keep the sign-in. */}
+            <button
+              onClick={lock}
+              className="btn-outline text-sm"
+              style={{ minHeight: '44px' }}
+              aria-label="Lock vault"
+              title="Lock vault"
+            >
+              <Lock className="h-4 w-4 mr-1 sm:mr-2" />
+              <span className="hidden sm:inline">Lock</span>
+            </button>
             <button
               onClick={handleAddEntry}
               className="btn-primary text-sm"
