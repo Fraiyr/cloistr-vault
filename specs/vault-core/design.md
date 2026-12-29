@@ -6,8 +6,8 @@ Signed-design:
 
 # Design: Cloistr Vault, baseline
 
-Draft, written with the requirements so the reviewer can see where each
-change lands. Not signed.
+Written with the requirements so the reviewer can see where each change
+lands.
 
 ## How Vault is built today
 
@@ -57,9 +57,16 @@ Each change is a small MR with a test that fails first.
 - **R21 notes search.** Add `notes` to the search predicate in
   `Dashboard.tsx:114`.
 - **R24 clipboard clearing.** One helper, `copySecret(value)`, writes the
-  clipboard and after 30 s clears it only if `readText()` still returns the
-  same value. Where the browser won't allow reading the clipboard, it
-  clears the clipboard anyway. Used for passwords and codes, not usernames.
+  clipboard and schedules a check 30 s later. The check reads the clipboard
+  and clears it only if it still holds the same value. Browsers refuse
+  clipboard access to a page without focus, and after copying, the person
+  is usually in another window. So when the page has no focus at 30 s, the
+  check waits and runs when focus comes back. When the clipboard cannot be
+  read at all (permission refused), Vault leaves it alone and says "The
+  password is still on your clipboard". It says "Clipboard cleared" only
+  after it really cleared it. Used for passwords and codes, not usernames.
+  Tests cover clearing with focus, the check deferred until focus returns,
+  a clipboard that changed meanwhile, and a read that is refused.
 - **R27 generator from the dashboard.** A "Generate" button in the
   dashboard toolbar opens `PasswordGenerator` on its own, with Copy instead
   of "Use this password".
