@@ -81,3 +81,26 @@ lint:
   extends: [.go-lint, .cloistr-rules]
   variables:
     GO_TEST_DIR: "backend"
+
+# vault-core R48: the browser walk (e2e/) against a running Vault. Manual
+# only, so it adds nothing to the shared runners unless someone starts it.
+# Set VAULT_URL to the Vault to test; every test makes and deletes its own
+# throwaway account.
+test:e2e:
+  stage: test
+  image: mcr.microsoft.com/playwright:v1.64.0-noble
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH
+      when: manual
+      allow_failure: true
+  variables:
+    VAULT_URL: "https://vault.cloistr.xyz"
+  script:
+    - cd e2e
+    - npm ci
+    - npx playwright test
+  artifacts:
+    when: always
+    paths:
+      - e2e/report/
+    expire_in: 7 days

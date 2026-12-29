@@ -1,0 +1,11 @@
+{
+  "name": "cloistr-vault-e2e",
+  "private": true,
+  "description": "vault-core R48: browser walk of Vault against a running copy, with throwaway accounts.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.0"
+  }
+}
