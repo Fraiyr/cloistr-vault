@@ -105,19 +105,25 @@ export default function Dashboard() {
   // 375px viewport — 68% of the screen — with the entry list crushed beside it.
   const [mobileFoldersOpen, setMobileFoldersOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
+  // vault-core R17: on top of the type filter, not instead of it.
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   // On small screens the details panel is shown by toggling — avoids the
   // two-column layout eating the full width.
   const [showDetails, setShowDetails] = useState(false);
 
+  const query = searchQuery.toLowerCase();
   const filteredEntries = vaultData?.entries.filter(entry => {
-    const matchesSearch = searchQuery === '' ||
-      entry.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      entry.fields.username?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      entry.fields.url?.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch = query === '' ||
+      entry.name.toLowerCase().includes(query) ||
+      entry.fields.username?.toLowerCase().includes(query) ||
+      entry.fields.url?.toLowerCase().includes(query) ||
+      // vault-core R21: words in the notes find the item too.
+      (entry.notes ?? '').toLowerCase().includes(query);
     const matchesType = typeFilter === null || entry.type === typeFilter;
     const matchesFolder = selectedFolderId === null || entry.folder_id === selectedFolderId;
-    return matchesSearch && matchesType && matchesFolder;
+    const matchesFavorite = !favoritesOnly || entry.favorite;
+    return matchesSearch && matchesType && matchesFolder && matchesFavorite;
   }) || [];
 
   const selectedFolderName = selectedFolderId
@@ -392,6 +398,19 @@ export default function Dashboard() {
                 {label}
               </button>
             ))}
+            <button
+              onClick={() => setFavoritesOnly((on) => !on)}
+              aria-pressed={favoritesOnly}
+              style={{ minHeight: '44px' }}
+              className={`px-3 py-1 rounded-md text-sm whitespace-nowrap transition-colors flex-shrink-0 inline-flex items-center gap-1 ${
+                favoritesOnly
+                  ? 'bg-cloistr-primary text-white'
+                  : 'bg-cloistr-bg-hover hover:bg-cloistr-bg-hover/80'
+              }`}
+            >
+              <Star className="h-3 w-3" aria-hidden="true" />
+              Favorites
+            </button>
           </div>
         </div>
 
