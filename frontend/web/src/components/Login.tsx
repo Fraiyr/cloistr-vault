@@ -89,6 +89,18 @@ export default function Login({ notice }: { notice?: React.ReactNode }) {
     }
   };
 
+  // The shared Cloistr dialog makes its own WebAuthn request, and only one
+  // may be pending, so autofill is paused while the dialog is open and
+  // re-armed if it closes without signing in.
+  const openCloistrSignIn = () => {
+    pausePasskeyAutofill();
+    setCloistrOpen(true);
+  };
+  const closeCloistrSignIn = () => {
+    setCloistrOpen(false);
+    if (isWebAuthnAvailable && !leaving.current) armPasskeyAutofill();
+  };
+
   const onEmailSubmit = async (data: LoginForm) => {
     try {
       await login(data.email, data.password);
@@ -172,17 +184,17 @@ export default function Login({ notice }: { notice?: React.ReactNode }) {
           the way Space wires it. */}
       <Header
         activeServiceId="vault"
-        auth={{ authenticated: false, onSignIn: () => setCloistrOpen(true) }}
+        auth={{ authenticated: false, onSignIn: openCloistrSignIn }}
         signerUrl={getServiceConfig().signerUrl}
       />
       <LoginModal
         isOpen={cloistrOpen}
-        onClose={() => setCloistrOpen(false)}
+        onClose={closeCloistrSignIn}
         signerUrl={getServiceConfig().signerUrl}
         mode="session"
         // Signing in sets the shared Cloistr session cookie; reloading lets
         // Vault's signer check pick it up and open the account.
-        onSession={() => { window.location.assign('/'); }}
+        onSession={() => { leaving.current = true; window.location.assign('/'); }}
       />
       <div className="flex-1 flex items-center justify-center">
       <div className="max-w-md w-full space-y-8 p-8">
@@ -209,7 +221,7 @@ export default function Login({ notice }: { notice?: React.ReactNode }) {
               type="button"
               className="btn-primary w-full"
               style={{ minHeight: '44px' }}
-              onClick={() => setCloistrOpen(true)}
+              onClick={openCloistrSignIn}
             >
               Sign in with Cloistr
             </button>
