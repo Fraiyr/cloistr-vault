@@ -81,3 +81,15 @@ it('importing an export into an empty vault gives back the same items and folder
   expect(visa.custom_fields).toEqual([{ label: 'PIN', value: '0000' }]);
   expect(vault.entries.find((e: any) => e.name === 'GitHub').favorite).toBe(true);
 }, 60000);
+
+it('refuses a file over 50 MB before reading it, and says so', async () => {
+  mockedAxios.get.mockResolvedValue({ data: { encrypted_data: await vaultCrypto.createInitialEnvelope({ entries: [], folders: [] }, PASSWORD), version: 1 } });
+  const read = vi.spyOn(FileReader.prototype, 'readAsText');
+  const { container } = render(<VaultProvider><Unlocked /></VaultProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Cloistr Vault export' }, { timeout: 15000 }));
+  const big = new File(['{}'], 'huge.json', { type: 'application/json' });
+  Object.defineProperty(big, 'size', { value: 60 * 1024 * 1024 });
+  fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [big] } });
+  expect(await screen.findByText(/up to 50 MB/)).toBeTruthy();
+  expect(read).not.toHaveBeenCalled();
+}, 60000);
