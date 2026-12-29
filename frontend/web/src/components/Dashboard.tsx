@@ -107,6 +107,7 @@ export default function Dashboard() {
   const [mobileFoldersOpen, setMobileFoldersOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [exportWarningOpen, setExportWarningOpen] = useState(false);
   // On small screens the details panel is shown by toggling — avoids the
   // two-column layout eating the full width.
   const [showDetails, setShowDetails] = useState(false);
@@ -322,7 +323,7 @@ export default function Dashboard() {
             {vaultData && vaultData.entries.length > 0 && (
               <>
                 <button
-                  onClick={handleExport}
+                  onClick={() => setExportWarningOpen(true)}
                   className="btn-outline text-sm"
                   style={{ minHeight: '44px' }}
                   title="Export vault"
@@ -777,6 +778,35 @@ export default function Dashboard() {
         isOpen={importOpen}
         onClose={() => setImportOpen(false)}
       />
+
+      {exportWarningOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="export-warning-title"
+            className="card w-full max-w-md p-6 space-y-4"
+          >
+            <h2 id="export-warning-title" className="text-lg font-semibold">Export your vault?</h2>
+            <p className="text-sm">
+              The file will hold every password and note in plain text. Anyone who opens it
+              can read them. Keep it somewhere safe, and delete it when you no longer need it.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button className="btn-outline text-sm" style={{ minHeight: '44px' }} onClick={() => setExportWarningOpen(false)}>
+                Cancel
+              </button>
+              <button
+                className="btn-primary text-sm"
+                style={{ minHeight: '44px' }}
+                onClick={() => { setExportWarningOpen(false); handleExport(); }}
+              >
+                Export plain-text file
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
