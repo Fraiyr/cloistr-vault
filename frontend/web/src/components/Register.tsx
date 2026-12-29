@@ -128,6 +128,7 @@ export default function Register() {
                     Email address
                   </label>
                   <input
+                    id="email"
                     {...register('email', {
                       required: 'Email is required',
                       pattern: {
@@ -150,6 +151,7 @@ export default function Register() {
                   </label>
                   <div className="relative">
                     <input
+                    id="password"
                       {...register('password', {
                         required: 'Password is required',
                         minLength: {
@@ -189,6 +191,7 @@ export default function Register() {
                   </label>
                   <div className="relative">
                     <input
+                    id="confirmPassword"
                       {...register('confirmPassword', {
                         required: 'Please confirm your password',
                         validate: (value) => value === watchPassword || 'Passwords do not match',
@@ -240,6 +243,7 @@ export default function Register() {
                     Nostr Public Key
                   </label>
                   <input
+                    id="nostrKey"
                     type="text"
                     value={nostrPublicKey}
                     onChange={(e) => setNostrPublicKey(e.target.value)}
