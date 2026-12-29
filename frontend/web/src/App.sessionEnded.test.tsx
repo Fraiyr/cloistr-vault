@@ -77,13 +77,19 @@ function reply(c: InternalAxiosRequestConfig): Reply {
 
 const originalAdapter = axios.defaults.adapter;
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
   localStorage.clear();
   sessionStorage.clear();
   for (const t of Object.keys(tokens)) delete tokens[t];
   tokens['token-1'] = 'alice';
-  blobs = { alice: null, bob: null };
+  // Each account starts with an empty vault under PASSWORD. Unlock no longer
+  // creates a missing one (vault-keys K9.4).
+  const empty = { entries: [], folders: [] };
+  blobs = {
+    alice: await vaultCrypto.createInitialEnvelope(empty, PASSWORD),
+    bob: await vaultCrypto.createInitialEnvelope(empty, PASSWORD),
+  };
   nextLogin = { token: 'token-2', user: ALICE };
   intercept = () => undefined;
   puts = 0;

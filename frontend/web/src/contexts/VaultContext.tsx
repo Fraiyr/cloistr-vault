@@ -65,6 +65,17 @@ interface VaultContextType {
   /** Credential IDs currently enrolled for unlock. */
   enrolledPasskeys: string[];
   lock: () => void;
+  /**
+   * vault-keys K9: true when the signed-in account has no vault yet, so the
+   * lock screen asks for a new master password instead of an unlock.
+   */
+  needsFirstPassword: boolean;
+  /**
+   * Creates the account's vault under a new master password and opens it.
+   * Only when the account has no vault: if one has appeared since, nothing is
+   * written and it returns false.
+   */
+  createVault: (masterPassword: string) => Promise<boolean>;
   addEntry: (entry: Omit<VaultEntry, 'id' | 'created_at' | 'updated_at'>) => Promise<void>;
   updateEntry: (entry: VaultEntry) => Promise<void>;
   deleteEntry: (id: string) => Promise<void>;
@@ -95,6 +106,14 @@ const AUTO_LOCK_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
 
 const EMPTY_VAULT: VaultData = { entries: [], folders: [] };
 
+// The server holds an empty row for an account whose vault was never set up
+// (signer-provisioned accounts get one at first sign-in). 'W10=' is the
+// placeholder vault-crypto also reads as "no vault".
+const isNoVault = (blob: string | null | undefined): boolean => !blob || blob === 'W10=';
+
+/** Unlock found no vault to open. The caller must not create one. */
+class NoVaultError extends Error {}
+
 export function VaultProvider({ children }: { children: ReactNode }) {
   const { token, sessionMode, user, sessionEnded } = useAuth();
   const signedIn = Boolean(token) || sessionMode === 'signer';
@@ -118,6 +137,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   // the lock screen can offer passkey unlock before any key material exists.
   const [enrolledPasskeys, setEnrolledPasskeys] = useState<string[]>([]);
   const lockedBlobRef = useRef<string | null>(null);
+  const [needsFirstPassword, setNeedsFirstPassword] = useState(false);
   // Counts sign-outs, so an unlock that was under way during one is discarded.
   const signOutsRef = useRef(0);
 
@@ -221,6 +241,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     }
     lock();
     setEnrolledPasskeys([]);
+    setNeedsFirstPassword(false);
     lockedBlobRef.current = null;
     vaultVersionRef.current = 0;
   }, [signedIn, account]);
@@ -262,12 +283,14 @@ export function VaultProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         const blob: string | null = response.data?.encrypted_data ?? null;
         lockedBlobRef.current = blob;
+        setNeedsFirstPassword(isNoVault(blob));
         setEnrolledPasskeys(Object.keys(vaultCrypto.passkeyUnlockSalts(blob)));
-      } catch {
+      } catch (error: any) {
         // No vault yet, or the fetch failed. Passkey unlock stays hidden and
         // the master password path is unaffected.
         if (!cancelled) {
           lockedBlobRef.current = null;
+          setNeedsFirstPassword(error?.response?.status === 404);
           setEnrolledPasskeys([]);
         }
       }
@@ -306,8 +329,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   /**
    * Fetches the stored blob and opens it with the master password.
    *
-   * Returns null only when the password is wrong; a genuinely absent vault
-   * yields a fresh empty one.
+   * Returns null only when the password is wrong. Throws NoVaultError when
+   * the account has no vault: unlock never creates one (vault-keys K9.4).
    */
   const loadVault = async (password: string): Promise<UnlockedVault<VaultData> | null> => {
     let encryptedData: string | null = null;
@@ -325,8 +348,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       if (error.response?.status !== 404) {
         throw error;
       }
-      // No vault exists yet — fall through and create one.
-      vaultVersionRef.current = 0;
+      throw new NoVaultError();
+    }
+    if (isNoVault(encryptedData)) {
+      throw new NoVaultError();
     }
 
     try {
@@ -416,12 +441,63 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       }
       return true;
     } catch (error: any) {
+      if (error instanceof NoVaultError) {
+        // Not a wrong password: there is nothing to unlock. The lock screen
+        // switches to choosing a master password; nothing is written.
+        setNeedsFirstPassword(true);
+        return false;
+      }
       console.error('Unlock error:', error);
       toast.error(
         error instanceof vaultCrypto.VaultFormatError
           ? 'This vault is in an unrecognised format'
           : 'Failed to unlock vault'
       );
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const createVault = async (password: string): Promise<boolean> => {
+    if (!token && sessionMode !== 'signer') {
+      toast.error('Please log in first');
+      return false;
+    }
+
+    const signOuts = signOutsRef.current;
+    let session: UnlockedVault<VaultData> | null = null;
+    setLoading(true);
+    try {
+      // Look again right before writing: a vault set up meanwhile, on this
+      // device or another, must never be replaced by an empty one.
+      const response = await axios.get('/vault');
+      if (!isNoVault(response.data?.encrypted_data)) {
+        lockedBlobRef.current = response.data.encrypted_data;
+        setNeedsFirstPassword(false);
+        toast.error('This account already has a vault. Unlock it with its master password.');
+        return false;
+      }
+      vaultVersionRef.current =
+        typeof response.data?.version === 'number' ? response.data.version : 0;
+
+      session = await vaultCrypto.unlockWithPassword<VaultData>(null, password, EMPTY_VAULT);
+      // Saved at once, so the password chosen here is the one the vault keeps.
+      if (signOuts === signOutsRef.current) await persist(session);
+      if (signOuts !== signOutsRef.current) {
+        vaultCrypto.wipe(session);
+        return false;
+      }
+      openSession(session);
+      session = null; // the open vault owns it now
+      setNeedsFirstPassword(false);
+      toast.success('Vault created');
+      return true;
+    } catch (error) {
+      // Not saved: the new key must not linger.
+      if (session) vaultCrypto.wipe(session);
+      console.error('Vault creation error:', error);
+      toast.error('Could not create the vault. Try again.');
       return false;
     } finally {
       setLoading(false);
@@ -656,6 +732,8 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     revokePasskeyUnlock,
     enrolledPasskeys,
     lock,
+    needsFirstPassword,
+    createVault,
     addEntry,
     updateEntry,
     deleteEntry,

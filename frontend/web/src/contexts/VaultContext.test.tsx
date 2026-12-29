@@ -107,7 +107,7 @@ describe('VaultContext v1 migration', () => {
 
     const seed = renderHook(() => useVault(), { wrapper });
     await act(async () => {
-      await seed.result.current.unlock(PASSWORD);
+      await seed.result.current.createVault(PASSWORD);
     });
     await act(async () => {
       await seed.result.current.addEntry(SAMPLE.entries[0]);
@@ -145,23 +145,23 @@ describe('VaultContext v1 migration', () => {
 });
 
 describe('VaultContext saving', () => {
-  it('creates a vault when the server has none', async () => {
+  it('saves into a vault created with createVault', async () => {
     mockedAxios.get.mockResolvedValue({ data: { encrypted_data: null, version: 0 } });
     mockedAxios.put.mockResolvedValue({ data: { version: 1 } });
 
     const { result } = renderHook(() => useVault(), { wrapper });
     await act(async () => {
-      expect(await result.current.unlock(PASSWORD)).toBe(true);
+      expect(await result.current.createVault(PASSWORD)).toBe(true);
     });
 
-    // Nothing written until there is something to write.
-    expect(mockedAxios.put).not.toHaveBeenCalled();
+    // Created and saved at once, under the chosen password.
+    expect(mockedAxios.put).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       await result.current.addEntry(SAMPLE.entries[0]);
     });
 
-    expect(mockedAxios.put).toHaveBeenCalledTimes(1);
+    expect(mockedAxios.put).toHaveBeenCalledTimes(2);
     expect(result.current.vaultData?.entries).toHaveLength(1);
   });
 
@@ -169,11 +169,12 @@ describe('VaultContext saving', () => {
     mockedAxios.get.mockResolvedValue({ data: { encrypted_data: null, version: 4 } });
     mockedAxios.put
       .mockResolvedValueOnce({ data: { version: 5 } })
-      .mockResolvedValueOnce({ data: { version: 6 } });
+      .mockResolvedValueOnce({ data: { version: 6 } })
+      .mockResolvedValueOnce({ data: { version: 7 } });
 
     const { result } = renderHook(() => useVault(), { wrapper });
     await act(async () => {
-      await result.current.unlock(PASSWORD);
+      await result.current.createVault(PASSWORD);
     });
 
     await act(async () => {
@@ -185,6 +186,7 @@ describe('VaultContext saving', () => {
 
     expect((mockedAxios.put.mock.calls[0][1] as any).version).toBe(4);
     expect((mockedAxios.put.mock.calls[1][1] as any).version).toBe(5);
+    expect((mockedAxios.put.mock.calls[2][1] as any).version).toBe(6);
   });
 
   it('locking clears the vault and blocks further writes', async () => {
@@ -193,7 +195,7 @@ describe('VaultContext saving', () => {
 
     const { result } = renderHook(() => useVault(), { wrapper });
     await act(async () => {
-      await result.current.unlock(PASSWORD);
+      await result.current.createVault(PASSWORD);
     });
 
     act(() => {

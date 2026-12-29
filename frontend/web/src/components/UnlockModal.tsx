@@ -2,13 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { Lock, Eye, EyeOff, LogOut, Fingerprint } from 'lucide-react';
 import { useVault } from '../contexts/VaultContext';
 import { useAuth } from '../contexts/AuthContext';
+import ChooseMasterPassword from './ChooseMasterPassword';
 
 interface UnlockModalProps {
   onUnlock?: () => void;
 }
 
 export default function UnlockModal({ onUnlock }: UnlockModalProps) {
-  const { isLocked, unlock, unlockWithPasskey, passkeyUnlockAvailable, loading } = useVault();
+  const { isLocked, unlock, unlockWithPasskey, passkeyUnlockAvailable, loading, needsFirstPassword } = useVault();
   const { logout, user } = useAuth();
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -23,6 +24,14 @@ export default function UnlockModal({ onUnlock }: UnlockModalProps) {
     }
   }, [isLocked]);
 
+  useEffect(() => {
+    // Unlock found no vault: the old form and its message go.
+    if (needsFirstPassword) {
+      setPassword('');
+      setError('');
+    }
+  }, [needsFirstPassword]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -36,7 +45,7 @@ export default function UnlockModal({ onUnlock }: UnlockModalProps) {
     if (success) {
       setPassword('');
       onUnlock?.();
-    } else {
+    } else if (!needsFirstPassword) {
       setError('Invalid master password');
       setPassword('');
     }
@@ -74,6 +83,10 @@ export default function UnlockModal({ onUnlock }: UnlockModalProps) {
         </div>
 
         <div className="card">
+          {needsFirstPassword ? (
+            <ChooseMasterPassword />
+          ) : (
+          <>
           <div className="card-header">
             <div className="flex items-center space-x-2">
               <Lock className="h-5 w-5 text-cloistr-primary-text" />
@@ -154,6 +167,8 @@ export default function UnlockModal({ onUnlock }: UnlockModalProps) {
                 Unlock with passkey
               </button>
             </div>
+          )}
+          </>
           )}
 
           <div className="card-footer">

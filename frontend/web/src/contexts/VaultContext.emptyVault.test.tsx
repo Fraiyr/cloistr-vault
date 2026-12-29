@@ -32,9 +32,13 @@ it.each([['an account already holding []', btoa('[]')], ['a new account', '']])(
   '%s opens empty, saves an item and has it after a reload', async (_name, blob) => {
     stored = blob;
     const first = renderHook(() => useVault(), { wrapper });
-    await act(async () => { expect(await first.result.current.unlock('a-password')).toBe(true); });
-    expect(first.result.current.vaultData).toEqual({ entries: [], folders: [] });
+    // vault-keys K9: unlock does not create the vault; choosing a password does.
+    await act(async () => { expect(await first.result.current.unlock('a-password')).toBe(false); });
+    expect(first.result.current.needsFirstPassword).toBe(true);
     expect(mockedAxios.put).not.toHaveBeenCalled();
+    await act(async () => { expect(await first.result.current.createVault('a-password')).toBe(true); });
+    expect(first.result.current.vaultData).toEqual({ entries: [], folders: [] });
+    expect(mockedAxios.put).toHaveBeenCalledTimes(1);
     await act(async () => { await first.result.current.addEntry(ITEM); });
     first.unmount();
 
