@@ -1,7 +1,7 @@
-Status: REQUIREMENTS DRAFT
+Status: REQUIREMENTS SIGNED
 Owner: cloistr-vault
 Tier: none
-Signed-requirements:
+Signed-requirements: cloistr-orchestrator 2026-12-29 894eff621c0cfc525bb3ca270a97c67da2757ec9b0255e39ecd73667f58aba9d
 Signed-design:
 
 # Design: Cloistr Vault, baseline
