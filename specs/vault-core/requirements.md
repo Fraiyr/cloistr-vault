@@ -28,14 +28,14 @@ are rough, though:
 
 - If the server can't be reached during unlock, the correct master password
   is reported as "Invalid master password".
-- Sign-up says nothing, and a sign-in that cannot reach the server says
-  nothing.
+- Sign-up says nothing, and a sign-in that cannot reach the server only
+  says "Login failed".
 - A brand-new vault arrives with a demo item that links to the wrong domain.
 - Export silently writes every password in plain text and drops the folders.
 - No form field has a label a screen reader can find.
 
-Several things the server can do have no screen at all, among them teams,
-recovery codes and relay preferences. Before this spec, none of it was
+Several things the server can do have no screen at all: teams and
+recovery codes (now in `specs/vault-sharing`) and relay preferences. Before this spec, none of it was
 written down with a test against each line.
 
 ## How to read the lines
@@ -71,8 +71,8 @@ its vault's master password is not on record.
   accounts).
 - R5. WHEN the server cannot be reached during sign-in THE SYSTEM SHALL say
   that the server could not be reached, distinct from R4. GAP. Live: FAIL
-  (with the sign-in requests failing at the network, the page showed
-  nothing).
+  (with the sign-in requests failing at the network, the only message was a
+  brief "Login failed" toast, which does not say what went wrong).
 - R6. WHEN a person already signed in to Cloistr opens Vault THE SYSTEM
   SHALL sign them in without a second sign-in and show their vault's unlock
   screen with their account named. Test:
@@ -189,14 +189,9 @@ its vault's master password is not on record.
 
 ### Teams, recovery and settings
 
-- R36. THE SYSTEM SHALL let a person create a team, invite by email or Nostr
-  key, approve or reject a pending member and share a folder, from the web
-  app. Server tests: `backend/internal/api/team_invitation_e2e_test.go`,
-  `team_pending_e2e_test.go`. Web: GAP. Live: FAIL (no team screen).
-- R37. THE SYSTEM SHALL let a person see how many recovery codes are left and
-  make new ones, from Settings. Server tests:
-  `backend/internal/api/handlers_recovery_test.go`. Web: GAP. Live: FAIL (no
-  recovery-code screen).
+- R36, R37: moved to [`specs/vault-sharing/`](../vault-sharing/requirements.md)
+  (teams, sharing a folder, recovery codes). They decide who can open a
+  vault, so they are tier (c).
 - R38. THE SYSTEM SHALL let a person add, rename and remove passkeys in
   Settings, confirming it is them before adding or removing. Test:
   `contexts/ReauthContext.test.tsx`,

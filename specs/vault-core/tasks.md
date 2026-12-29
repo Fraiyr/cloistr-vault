@@ -21,6 +21,13 @@ first. Then changes that need the signed requirements.
 - [ ] T2. R34: export includes folders, and importing a Cloistr export keeps
   them. Fail-first round-trip test.
   Blocked: not started.
+- [ ] T2a. R35: warn before a plain-text export. Ordered here by
+  cloistr-orchestrator 2026-12-29; it is a change, so it ships once these
+  requirements are signed.
+  Blocked: needs signed requirements.
+- [ ] T2b. R41: new vaults start empty (no demo item pointing at
+  cloistr.com). Same note as T2a.
+  Blocked: needs signed requirements.
 - [ ] T3. R19: labels tied to fields on sign-up, sign-in, item editor and
   generator. Fail-first `getByLabelText` tests.
   Blocked: not started.
@@ -40,11 +47,9 @@ first. Then changes that need the signed requirements.
 
 ## Changes (after requirements are signed)
 
-- [ ] T9. R41: new vaults start empty.
-  Blocked: needs signed requirements.
-- [ ] T10. R35: export warning dialog.
-  Blocked: needs signed requirements.
-- [ ] T11. R24: clipboard cleared after 30 s.
+- [ ] T11. R24: clipboard cleared after 30 s. Where the browser will not
+  let Vault read the clipboard back, Vault says "clipboard cleared" only
+  when it really cleared it (cloistr-orchestrator 2026-12-29).
   Blocked: needs signed requirements.
 - [ ] T12. R21: search covers notes. R17: favourites filter.
   Blocked: needs signed requirements.
@@ -54,10 +59,7 @@ first. Then changes that need the signed requirements.
   Blocked: needs signed requirements.
 - [ ] T15. R27: generator from the dashboard.
   Blocked: needs signed requirements.
-- [ ] T16. R37: recovery codes in Settings.
-  Blocked: needs signed requirements.
-- [ ] T17. R36: Teams page, first slice (list, create, approve or reject).
-  Blocked: needs signed requirements; key-moving parts need `vault-keys`.
+- T16, T17: moved to `specs/vault-sharing` (tier c).
 - [ ] T18. R48: Playwright walk in CI.
   Blocked: needs signed requirements.
 - [ ] T19. Each item re-checked on the live site after it ships.

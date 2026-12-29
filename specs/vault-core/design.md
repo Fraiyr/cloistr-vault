@@ -73,16 +73,7 @@ Each change is a small MR with a test that fails first.
 - **R35 export warning.** Export opens a confirm dialog saying the file holds
   every password in plain text and should be deleted after use.
   `vault-keys` K5 adds the encrypted choice to the same dialog.
-- **R36 teams.** A Teams page (`/teams`) built on the existing server routes:
-  list, create, invite, pending approve/reject, share a folder. It reuses the
-  key-sharing code in `packages/vault-client`, which is tested. The parts
-  that move keys need `vault-keys` sign-off first, so the first MR covers
-  listing, creating and approving only.
-- **R37 recovery codes.** A Settings section showing how many codes are
-  left (`GET /recovery/status`), with "Make new codes"
-  (`POST /recovery/regenerate`, behind confirm-it's-you with the
-  `regenerate_recovery_codes` action). It shows the codes once, with Copy
-  and Download.
+- **R36, R37** moved to `specs/vault-sharing` (tier c).
 - **R39 passkey registered.** `Settings.tsx` awaits the credential reload
   after `register/finish` and shows "Passkey added".
 - **R41 empty new vault.** `Register.tsx` seals `{ entries: [], folders: [] }`.
