@@ -49,7 +49,7 @@ function checkEntry(e: unknown, n: number): VaultEntry {
   const at = `item ${n}`;
   if (!isPlainObject(e)) bad(`${at} is not an item`);
   if (typeof e.type !== 'string' || !ENTRY_TYPES.has(e.type)) bad(`${at} has an unknown type`);
-  if (typeof e.name !== 'string' || e.name.trim() === '') bad(`${at} has no name`);
+  if (e.name !== undefined && e.name !== null && typeof e.name !== 'string') bad(`${at} has a name that is not text`);
   if (e.fields !== undefined) {
     if (!isPlainObject(e.fields) || !Object.values(e.fields).every((v) => typeof v === 'string')) bad(`${at} has fields that are not text`);
   }
@@ -66,7 +66,10 @@ function checkEntry(e: unknown, n: number): VaultEntry {
       bad(`${at} has attachments that are not files`);
     }
   }
-  return e as unknown as VaultEntry;
+  // A saved item may have a blank name; keep it, named Untitled, rather
+  // than refusing the whole file.
+  const name = typeof e.name === 'string' && e.name.trim() !== '' ? e.name : 'Untitled';
+  return { ...e, name } as unknown as VaultEntry;
 }
 
 /**
