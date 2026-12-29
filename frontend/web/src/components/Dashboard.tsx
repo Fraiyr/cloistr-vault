@@ -6,6 +6,7 @@ import VaultEntryModal from './VaultEntryModal';
 import FolderTree from './FolderTree';
 import SecurityAudit from './SecurityAudit';
 import ImportModal from './ImportModal';
+import { buildExport } from '../vaultExport';
 import { totp, totpSecondsRemaining } from '../crypto/totp';
 import { passwordStrength } from '../crypto/password-strength';
 
@@ -197,12 +198,7 @@ export default function Dashboard() {
 
   const handleExport = () => {
     if (!vaultData) return;
-    const exportData = {
-      exported_at: new Date().toISOString(),
-      entries: vaultData.entries.map(({ id, type, name, fields, notes, favorite, folder_id, created_at, updated_at, custom_fields, attachments }) => ({
-        id, type, name, fields, notes, favorite, folder_id, created_at, updated_at, custom_fields, attachments,
-      })),
-    };
+    const exportData = buildExport(vaultData);
     const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

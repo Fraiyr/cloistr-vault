@@ -1,6 +1,6 @@
 /**
- * ImportModal — imports entries from KeePass XML, KeePass CSV, 1Password CSV,
- * or generic CSV.
+ * ImportModal — imports entries from a Cloistr Vault export, KeePass XML,
+ * KeePass CSV, 1Password CSV, or generic CSV.
  *
  * All parsing is done client-side. The decrypted entries are passed to the
  * vault's addEntry function which encrypts them locally before persisting.
@@ -10,8 +10,9 @@ import React, { useState, useRef, useEffect } from 'react';
 import { X, Upload, FileText, AlertCircle, Check } from 'lucide-react';
 import { useVault } from '../contexts/VaultContext';
 import toast from 'react-hot-toast';
+import { parseVaultExport, type ExportedItem } from '../vaultExport';
 
-type Format = 'keepass-xml' | 'keepass-csv' | '1password-csv' | 'generic-csv';
+type Format = 'cloistr-json' | 'keepass-xml' | 'keepass-csv' | '1password-csv' | 'generic-csv';
 
 interface ParsedEntry {
   name: string;
@@ -20,6 +21,8 @@ interface ParsedEntry {
   url?: string;
   notes?: string;
   totp?: string;
+  /** Set for a Cloistr Vault export: the whole item, imported as it was. */
+  exported?: ExportedItem;
 }
 
 // ─── KeePass XML parser ───────────────────────────────────────────────────────
@@ -202,6 +205,11 @@ function parseGenericCsv(text: string): ParsedEntry[] {
 }
 
 const FORMAT_INFO: Record<Format, { label: string; accept: string; hint: string }> = {
+  'cloistr-json': {
+    label: 'Cloistr Vault export',
+    accept: '.json',
+    hint: 'A file from Export on the Vault dashboard. Folders and item types are kept.',
+  },
   'keepass-xml': {
     label: 'KeePass XML',
     accept: '.xml',
@@ -230,7 +238,7 @@ interface ImportModalProps {
 }
 
 export default function ImportModal({ isOpen, onClose }: ImportModalProps) {
-  const { addEntry } = useVault();
+  const { addEntry, addFolder, vaultData } = useVault();
   const [format, setFormat] = useState<Format>('keepass-xml');
   const [parsed, setParsed] = useState<ParsedEntry[] | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
@@ -262,7 +270,14 @@ export default function ImportModal({ isOpen, onClose }: ImportModalProps) {
       const text = e.target?.result as string;
       try {
         let entries: ParsedEntry[];
-        if (format === 'keepass-xml') {
+        if (format === 'cloistr-json') {
+          entries = parseVaultExport(text).map((item) => ({
+            name: item.entry.name,
+            username: item.entry.fields?.username,
+            url: item.entry.fields?.url,
+            exported: item,
+          }));
+        } else if (format === 'keepass-xml') {
           entries = parseKeePassXml(text);
         } else if (format === 'keepass-csv') {
           entries = parseKeePassCsv(text);
@@ -294,9 +309,23 @@ export default function ImportModal({ isOpen, onClose }: ImportModalProps) {
     if (!parsed) return;
     setImporting(true);
     let count = 0;
+    // Folders from an export are matched to this vault's folders by name and
+    // created when missing, so importing into the same vault does not double them.
+    const folderIds = new Map<string, string>((vaultData?.folders ?? []).map((f) => [f.name, f.id]));
+    const folderFor = async (name?: string): Promise<string | undefined> => {
+      if (!name) return undefined;
+      if (!folderIds.has(name)) folderIds.set(name, (await addFolder(name)).id);
+      return folderIds.get(name);
+    };
     try {
       for (const [i, entry] of parsed.entries()) {
         if (!selected.has(i)) continue;
+        if (entry.exported) {
+          const folder_id = await folderFor(entry.exported.folderName);
+          await addEntry({ ...entry.exported.entry, ...(folder_id ? { folder_id } : {}) });
+          count++;
+          continue;
+        }
         // Determine entry type
         const hasTotp = !!entry.totp;
         await addEntry({
