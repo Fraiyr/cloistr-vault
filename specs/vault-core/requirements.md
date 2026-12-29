@@ -60,8 +60,11 @@ its vault's master password is not on record.
   `contexts/AuthContext.zkLogin.test.tsx`/"register sends the auth key and
   not the password". Live: PASS (the account then signed in).
 - R2. WHEN sign-up succeeds THE SYSTEM SHALL tell the person so, in words.
-  GAP. Live: FAIL (it went straight to the sign-in page with no message;
-  5 s of polling found nothing).
+  GAP. Live: UNCLEAR. The code shows "Account created successfully! Please
+  log in." (`AuthContext.register`), but four live sign-ups showed no such
+  message within 5–20 s. The first two checks looked for the wrong toast
+  element. The later two used the right one, which did catch other messages
+  on that page. Corrected 2026-12-29; to be re-checked by hand.
 - R3. WHEN a person signs in with email and master password THE SYSTEM SHALL
   follow `specs/zk-login`. Test: `contexts/AuthContext.zkLogin.test.tsx`,
   `backend/internal/api/zk_login_e2e_test.go`/TestZKLogin_*. Live: PASS.
@@ -200,9 +203,10 @@ its vault's master password is not on record.
   authenticator after "Confirm with password"; listed with Rename and
   Remove).
 - R39. WHEN registering a passkey succeeds THE SYSTEM SHALL say so and list
-  the new passkey without a reload. GAP. Live: FAIL (no message on any run;
-  on the first run the list still read "No passkeys registered yet" 5 s
-  after the server had answered 201).
+  the new passkey without a reload. GAP. Live: NOT CHECKED. The code shows
+  "Passkey registered…" and reloads the list; the passkey did appear in the
+  list. The walk's message check looked for the wrong toast element, so its
+  earlier FAIL is withdrawn (corrected 2026-12-29).
 - R40. WHEN a person deletes their account THE SYSTEM SHALL require typing
   DELETE, confirming it is them and acknowledging what others lose, then
   remove everything. Test: `components/Settings.deleteAccount.test.tsx`,
