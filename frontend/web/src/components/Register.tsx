@@ -25,31 +25,13 @@ export default function Register() {
   const { register, handleSubmit, watch, formState: { errors } } = useForm<RegisterForm>();
   const watchPassword = watch('password');
 
-  const createInitialVault = () => {
-    return {
-      entries: [
-        {
-          id: '1',
-          type: 'login' as const,
-          name: 'Welcome to Cloistr Vault',
-          fields: {
-            username: 'demo@example.com',
-            password: 'This is encrypted locally!',
-            url: 'https://cloistr.com'
-          },
-          notes: 'This is your first vault entry. All data is encrypted on your device before being sent to our servers.',
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-          favorite: true
-        }
-      ],
-      folders: []
-    };
-  };
+  // A new vault starts empty, so the person sees the empty state with its
+  // import and add choices (vault-core R41).
+  const createInitialVault = () => ({ entries: [], folders: [] });
 
   const onEmailSubmit = async (data: RegisterForm) => {
     try {
-      // Seal the starter vault into a v2 envelope. Runs scrypt, so it takes
+      // Seal the empty vault into a v2 envelope. Runs scrypt, so it takes
       // about a second — the submit button is already disabled by `loading`.
       const encryptedVaultData = await createInitialEnvelope(createInitialVault(), data.password);
 
@@ -128,6 +110,7 @@ export default function Register() {
                     Email address
                   </label>
                   <input
+                    id="email"
                     {...register('email', {
                       required: 'Email is required',
                       pattern: {
@@ -150,6 +133,7 @@ export default function Register() {
                   </label>
                   <div className="relative">
                     <input
+                    id="password"
                       {...register('password', {
                         required: 'Password is required',
                         minLength: {
@@ -189,6 +173,7 @@ export default function Register() {
                   </label>
                   <div className="relative">
                     <input
+                    id="confirmPassword"
                       {...register('confirmPassword', {
                         required: 'Please confirm your password',
                         validate: (value) => value === watchPassword || 'Passwords do not match',
@@ -240,6 +225,7 @@ export default function Register() {
                     Nostr Public Key
                   </label>
                   <input
+                    id="nostrKey"
                     type="text"
                     value={nostrPublicKey}
                     onChange={(e) => setNostrPublicKey(e.target.value)}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useVault, VaultEntry } from '../contexts/VaultContext';
 import { Globe, StickyNote, CreditCard, User, Star, Eye, EyeOff, Copy, ExternalLink, Shield, Plus, Lock, Search, PanelLeftClose, PanelLeft, Timer, Download, Upload, Paperclip, Settings2, CheckCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -6,6 +6,7 @@ import VaultEntryModal from './VaultEntryModal';
 import FolderTree from './FolderTree';
 import SecurityAudit from './SecurityAudit';
 import ImportModal from './ImportModal';
+import { buildExport } from '../vaultExport';
 import { totp, totpSecondsRemaining } from '../crypto/totp';
 import { passwordStrength } from '../crypto/password-strength';
 
@@ -106,6 +107,29 @@ export default function Dashboard() {
   const [mobileFoldersOpen, setMobileFoldersOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [exportWarningOpen, setExportWarningOpen] = useState(false);
+  const exportButtonRef = useRef<HTMLButtonElement>(null);
+  const exportCancelRef = useRef<HTMLButtonElement>(null);
+  const exportConfirmRef = useRef<HTMLButtonElement>(null);
+  // The warning holds keyboard focus while open: Cancel first, Tab and
+  // Shift+Tab stay inside, Escape closes, and focus returns to Export.
+  useEffect(() => {
+    if (exportWarningOpen) exportCancelRef.current?.focus();
+  }, [exportWarningOpen]);
+  const closeExportWarning = () => {
+    setExportWarningOpen(false);
+    exportButtonRef.current?.focus();
+  };
+  const exportWarningKeys = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeExportWarning();
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      const next = document.activeElement === exportCancelRef.current ? exportConfirmRef.current : exportCancelRef.current;
+      next?.focus();
+    }
+  };
   // On small screens the details panel is shown by toggling — avoids the
   // two-column layout eating the full width.
   const [showDetails, setShowDetails] = useState(false);
@@ -197,12 +221,7 @@ export default function Dashboard() {
 
   const handleExport = () => {
     if (!vaultData) return;
-    const exportData = {
-      exported_at: new Date().toISOString(),
-      entries: vaultData.entries.map(({ id, type, name, fields, notes, favorite, folder_id, created_at, updated_at, custom_fields, attachments }) => ({
-        id, type, name, fields, notes, favorite, folder_id, created_at, updated_at, custom_fields, attachments,
-      })),
-    };
+    const exportData = buildExport(vaultData);
     const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -326,7 +345,8 @@ export default function Dashboard() {
             {vaultData && vaultData.entries.length > 0 && (
               <>
                 <button
-                  onClick={handleExport}
+                  ref={exportButtonRef}
+                  onClick={() => setExportWarningOpen(true)}
                   className="btn-outline text-sm"
                   style={{ minHeight: '44px' }}
                   title="Export vault"
@@ -437,7 +457,7 @@ export default function Dashboard() {
                     </button>
                     <button className="btn-outline" onClick={() => setImportOpen(true)} style={{ minHeight: '44px' }}>
                       <Upload className="h-4 w-4 mr-2" />
-                      Import from KeePass
+                      Import from another password manager
                     </button>
                   </div>
                 </div>
@@ -781,6 +801,37 @@ export default function Dashboard() {
         isOpen={importOpen}
         onClose={() => setImportOpen(false)}
       />
+
+      {exportWarningOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="export-warning-title"
+            onKeyDown={exportWarningKeys}
+            className="card w-full max-w-md p-6 space-y-4"
+          >
+            <h2 id="export-warning-title" className="text-lg font-semibold">Export your vault?</h2>
+            <p className="text-sm">
+              The file will hold every password and note in plain text. Anyone who opens it
+              can read them. Keep it somewhere safe, and delete it when you no longer need it.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button ref={exportCancelRef} className="btn-outline text-sm" style={{ minHeight: '44px' }} onClick={closeExportWarning}>
+                Cancel
+              </button>
+              <button
+                ref={exportConfirmRef}
+                className="btn-primary text-sm"
+                style={{ minHeight: '44px' }}
+                onClick={() => { closeExportWarning(); handleExport(); }}
+              >
+                Export plain-text file
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

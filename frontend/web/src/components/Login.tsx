@@ -242,6 +242,7 @@ export default function Login({ notice }: { notice?: React.ReactNode }) {
                     Email address
                   </label>
                   <input
+                    id="email"
                     {...register('email', {
                       required: 'Email is required',
                       pattern: {
@@ -264,6 +265,7 @@ export default function Login({ notice }: { notice?: React.ReactNode }) {
                     Master password
                   </label>
                   <input
+                    id="password"
                     {...register('password', {
                       required: 'Password is required',
                       minLength: {
@@ -325,6 +327,7 @@ export default function Login({ notice }: { notice?: React.ReactNode }) {
                     Email address
                   </label>
                   <input
+                    id="passkeyEmail"
                     type="email"
                     value={passkeyEmail}
                     onChange={(e) => setPasskeyEmail(e.target.value)}
@@ -380,6 +383,7 @@ export default function Login({ notice }: { notice?: React.ReactNode }) {
                         Lightning Address
                       </label>
                       <input
+                    id="lightningAddress"
                         type="text"
                         value={lightningAddress}
                         onChange={(e) => setLightningAddress(e.target.value)}
@@ -414,6 +418,7 @@ export default function Login({ notice }: { notice?: React.ReactNode }) {
                         Signature
                       </label>
                       <input
+                    id="lightningSignature"
                         type="text"
                         value={lightningSignature}
                         onChange={(e) => setLightningSignature(e.target.value)}
@@ -428,6 +433,7 @@ export default function Login({ notice }: { notice?: React.ReactNode }) {
                         Linking Key
                       </label>
                       <input
+                    id="lightningLinkingKey"
                         type="text"
                         value={lightningLinkingKey}
                         onChange={(e) => setLightningLinkingKey(e.target.value)}
