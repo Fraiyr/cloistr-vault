@@ -255,7 +255,7 @@ export default function Settings() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center space-x-4">
-        <Link to="/" className="p-2 hover:bg-cloistr-bg-hover rounded-md transition-colors">
+        <Link to="/" aria-label="Back to your vault" className="p-2 hover:bg-cloistr-bg-hover rounded-md transition-colors">
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div>
@@ -365,16 +365,18 @@ export default function Settings() {
                       setShowAddPasskey(false);
                       setNewCredentialName('');
                     }}
+                    aria-label="Cancel adding a passkey"
                     className="text-cloistr-text-muted hover:text-cloistr-text"
                   >
                     <X className="h-4 w-4" />
                   </button>
                 </div>
                 <div>
-                  <label className="text-sm text-cloistr-text-muted mb-1 block">
+                  <label htmlFor="new-passkey-name" className="text-sm text-cloistr-text-muted mb-1 block">
                     Passkey Name
                   </label>
                   <input
+                    id="new-passkey-name"
                     type="text"
                     value={newCredentialName}
                     onChange={(e) => setNewCredentialName(e.target.value)}
@@ -416,6 +418,7 @@ export default function Settings() {
                         <div className="flex items-center space-x-2">
                           <input
                             type="text"
+                            aria-label={`New name for ${cred.name}`}
                             value={editName}
                             onChange={(e) => setEditName(e.target.value)}
                             className="input text-sm flex-1"
@@ -432,6 +435,7 @@ export default function Settings() {
                               setEditingCredential(null);
                               setEditName('');
                             }}
+                            aria-label="Cancel renaming"
                             className="text-cloistr-text-muted hover:text-cloistr-text"
                           >
                             <X className="h-4 w-4" />
@@ -547,9 +551,10 @@ export default function Settings() {
 
             {/* NIP-05 Input */}
             <div className="space-y-2">
-              <label className="text-sm font-medium">NIP-05 Address</label>
+              <label htmlFor="nip05-address" className="text-sm font-medium">NIP-05 Address</label>
               <div className="flex space-x-2">
                 <input
+                  id="nip05-address"
                   type="text"
                   value={nip05Input}
                   onChange={(e) => setNip05Input(e.target.value)}
