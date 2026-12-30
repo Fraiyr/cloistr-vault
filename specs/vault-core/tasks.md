@@ -17,20 +17,25 @@ first. Then changes that need the signed requirements.
 - [ ] T1. R5: sign-in that cannot reach the server says so. Fail-first test
   in `AuthContext.zkLogin.test.tsx`. Live re-check with the auth routes
   blocked.
-  Blocked: not started.
+  Shipped: !194, merged through !202 (dfb2c6bb, 2026-12-29).
+  Blocked: live re-check not recorded here yet.
 - [ ] T2. R34: export includes folders, and importing a Cloistr export keeps
   them. Fail-first round-trip test.
-  Blocked: not started.
+  Shipped: !195, merged through !202 (dfb2c6bb, 2026-12-29).
+  Blocked: live re-check not recorded here yet.
 - [ ] T2a. R35: warn before a plain-text export. Ordered here by
   cloistr-orchestrator 2026-12-29; it is a change, so it ships once these
   requirements are signed.
-  Blocked: needs signed requirements.
+  Shipped: !196, merged through !202 (dfb2c6bb, 2026-12-29).
+  Blocked: live re-check not recorded here yet.
 - [ ] T2b. R41: new vaults start empty (no demo item pointing at
   cloistr.com). Same note as T2a.
-  Blocked: needs signed requirements.
+  Shipped: !197, merged through !202 (dfb2c6bb, 2026-12-29).
+  Blocked: live re-check not recorded here yet.
 - [ ] T3. R19: labels tied to fields on sign-up, sign-in, item editor and
   generator. Fail-first `getByLabelText` tests.
-  Blocked: not started.
+  Shipped: !199, merged through !202 (dfb2c6bb, 2026-12-29).
+  Blocked: live re-check not recorded here yet.
 - [ ] T4. R2: sign-up says it worked. Fail-first test.
   Blocked: not started.
 - [ ] T5. R39: "Passkey added" message and the list refreshed. Fail-first
@@ -41,26 +46,53 @@ first. Then changes that need the signed requirements.
 - [ ] T7. Missing tests for working features: R13 (types), R15 (delete),
   R16 (favourite), R20/R22 (search, filters), R23 (copy), R28 (folders).
   Blocked: not started.
-- [ ] T8. R47: remove committed build output, backup copies and the demo
+- [x] T8. R47: remove committed build output, backup copies and the demo
   apps.
-  Blocked: not started.
+  Evidence: !215 (032ff863, 2026-12-30) removed `home`, `main_simple.go.bak`,
+  `App.tsx.clean`, `frontend/web-simple` and `frontend/mobile-expo`;
+  `repoHygiene.test.ts` failed before and passes after, CI pipeline 60973
+  green. !218 removes `scripts/start-network-server.sh` (it ran the removed
+  Expo app) and adds it to the same test.
 
 ## Changes (after requirements are signed)
 
 - [ ] T11. R24: clipboard cleared after 30 s. Where the browser will not
   let Vault read the clipboard back, Vault says "clipboard cleared" only
   when it really cleared it (cloistr-orchestrator 2026-12-29).
-  Blocked: needs signed requirements.
-- [ ] T12. R21: search covers notes. R17: favourites filter.
-  Blocked: needs signed requirements.
-- [ ] T13. R29/R30: folder rename, and delete that says what moves.
-  Blocked: needs signed requirements.
-- [ ] T14. R9: remove the Nostr sign-up tab.
-  Blocked: needs signed requirements.
-- [ ] T15. R27: generator from the dashboard.
-  Blocked: needs signed requirements.
+  Blocked: in review as !205.
+- [x] T12. R21: search covers notes. R17: favourites filter.
+  Evidence: shipped in !215 (032ff863). Live check 2026-12-30 on
+  vault.cloistr.xyz with a throwaway account: notes search PASS; Favorites
+  chip (aria-pressed) PASS.
+- [x] T13. R29/R30: folder rename, and delete that says what moves.
+  Evidence: shipped in !215. Live check 2026-12-30: rename PASS; delete
+  asked "Delete the folder …? Its 1 item stays in your vault, with no
+  folder." PASS.
+- [x] T14. R9: remove the Nostr sign-up tab.
+  Evidence: shipped in !215. Live check 2026-12-30: sign-up has no Nostr
+  tab, only the link "Sign in with your Nostr key". PASS.
+- [x] T15. R27: generator from the dashboard.
+  Evidence: shipped in !215. Live check 2026-12-30: the dashboard button
+  (visible "Generate", accessible name "Generate password") opens the
+  generator, which ends with "Done". PASS.
 - T16, T17: moved to `specs/vault-sharing` (tier c).
 - [ ] T18. R48: Playwright walk in CI.
-  Blocked: needs signed requirements.
+  Blocked: in review as !216 (manual CI job; 8/8 pass against production).
 - [ ] T19. Each item re-checked on the live site after it ships.
-  Blocked: nothing shipped yet.
+  Blocked: T12 to T15 done; T1 to T3 not recorded yet.
+
+## Leftovers
+
+- Four throwaway accounts were left on production by the live check of
+  032ff863 (2026-12-30): addresses `vault-live-<8 hex>@example.com`. The
+  check's browser locked the vault before the deletion step, the lock
+  screen took the clicks, and the passwords were never written to disk, so
+  the full addresses cannot be recovered and no one can sign in to delete
+  them. They hold test items only (Marina, Email, TestItem, folder Office).
+  Nobody deletes them by hand (cloistr-orchestrator 2026-12-30). They go if
+  an admin deletion path through the app is ever built. Since then, every
+  live check writes a throwaway's sign-in to disk before creating it.
+- A Cloistr account deleted at the signer appears to keep its Vault
+  account: the signer's deletion code (`internal/api/account_delete.go`)
+  cleans only its own key store and never calls Vault. Read from code, not
+  checked live. Open as a gap, not a task here.
