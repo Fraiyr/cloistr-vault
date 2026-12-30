@@ -84,3 +84,50 @@ it.each([
   expect(localStorage.getItem('vault_session_mode')).toBe('signer');
   expect(fetchSpy.mock.calls.length).toBeGreaterThan(1); // retried
 }, 30_000);
+
+// The signer's edge answers 429 when it is busy. That says nothing about the
+// session, so it must never sign the person out.
+describe('a 429 from the signer is "busy", not "signed out"', () => {
+  const busy = (retryAfter?: string) =>
+    new Response('{}', { status: 429, headers: retryAfter === undefined ? {} : { 'Retry-After': retryAfter } });
+
+  it.each([
+    ['the session check', { '/api/v1/session': () => busy() }],
+    ['users/me', { '/api/v1/session': () => json(200, { authenticated: true, pubkey: PUBKEY }), '/api/v1/users/me': () => busy() }],
+  ])('from %s: retries, ends on Try again, and keeps the signer mode', async (_name, answers) => {
+    localStorage.setItem('vault_session_mode', 'signer');
+    const fetchSpy = signer(answers);
+    const result = await settle();
+    expect(result.current.signerProbeError).not.toBeNull();
+    expect(localStorage.getItem('vault_session_mode')).toBe('signer');
+    expect(fetchSpy.mock.calls.length).toBeGreaterThan(2); // retried
+  }, 30_000);
+
+  it.each([
+    ['seconds', () => '2'],
+    ['a date', () => new Date(Date.now() + 3_000).toUTCString()],
+  ])('waits as long as Retry-After asks (%s), then signs in', async (_name, retryAfter) => {
+    const asked: number[] = [];
+    signer({
+      '/api/v1/session': () => {
+        asked.push(Date.now());
+        return asked.length === 1 ? busy(retryAfter()) : json(200, { authenticated: true, pubkey: PUBKEY });
+      },
+      '/api/v1/users/me': () => json(200, { pubkey: PUBKEY }),
+    });
+    const result = await settle();
+    expect(result.current.user?.pubkey).toBe(PUBKEY);
+    expect(asked[1] - asked[0]).toBeGreaterThanOrEqual(1_900);
+  }, 30_000);
+
+  it('offers Try again at once when asked to wait longer than a person would', async () => {
+    localStorage.setItem('vault_session_mode', 'signer');
+    const fetchSpy = signer({ '/api/v1/session': () => busy('120') });
+    const started = Date.now();
+    const result = await settle();
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(fetchSpy).toHaveBeenCalledTimes(1); // no early retry against its wish
+    expect(result.current.signerProbeError).not.toBeNull();
+    expect(localStorage.getItem('vault_session_mode')).toBe('signer');
+  }, 30_000);
+});
