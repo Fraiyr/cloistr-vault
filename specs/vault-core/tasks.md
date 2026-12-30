@@ -14,35 +14,57 @@ first. Then changes that need the signed requirements.
 
 ## Bugs and missing tests (no sign-off)
 
-- [ ] T1. R5: sign-in that cannot reach the server says so. Fail-first test
+- [x] T1. R5: sign-in that cannot reach the server says so. Fail-first test
   in `AuthContext.zkLogin.test.tsx`. Live re-check with the auth routes
   blocked.
   Shipped: !194, merged through !202 (dfb2c6bb, 2026-12-29).
-  Blocked: live re-check not recorded here yet.
-- [ ] T2. R34: export includes folders, and importing a Cloistr export keeps
+  Evidence: browser suite (!216) against vault.cloistr.xyz, 2026-12-30, at 1400 px
+  and 390 px, throwaway accounts since deleted:
+  with the sign-in requests refused at the network, the page says "Could not
+  reach Vault. Check your connection and try again." PASS.
+- [x] T2. R34: export includes folders, and importing a Cloistr export keeps
   them. Fail-first round-trip test.
   Shipped: !195, merged through !202 (dfb2c6bb, 2026-12-29).
-  Blocked: live re-check not recorded here yet.
-- [ ] T2a. R35: warn before a plain-text export. Ordered here by
+  Evidence: browser suite (!216) against vault.cloistr.xyz, 2026-12-30, at 1400 px
+  and 390 px, throwaway accounts since deleted:
+  exported, deleted the folder, imported the file back; the folder and its
+  item returned. PASS.
+- [x] T2a. R35: warn before a plain-text export. Ordered here by
   cloistr-orchestrator 2026-12-29; it is a change, so it ships once these
   requirements are signed.
   Shipped: !196, merged through !202 (dfb2c6bb, 2026-12-29).
-  Blocked: live re-check not recorded here yet.
-- [ ] T2b. R41: new vaults start empty (no demo item pointing at
+  Evidence: browser suite (!216) against vault.cloistr.xyz, 2026-12-30, at 1400 px
+  and 390 px, throwaway accounts since deleted:
+  the warning shows first, Cancel writes no file, only "Export plain-text
+  file" does. PASS.
+- [x] T2b. R41: new vaults start empty (no demo item pointing at
   cloistr.com). Same note as T2a.
   Shipped: !197, merged through !202 (dfb2c6bb, 2026-12-29).
-  Blocked: live re-check not recorded here yet.
+  Evidence: browser suite (!216) against vault.cloistr.xyz, 2026-12-30, at 1400 px
+  and 390 px, throwaway accounts since deleted:
+  a new account has no items. PASS.
 - [ ] T3. R19: labels tied to fields on sign-up, sign-in, item editor and
   generator. Fail-first `getByLabelText` tests.
   Shipped: !199, merged through !202 (dfb2c6bb, 2026-12-29).
-  Blocked: live re-check not recorded here yet.
-- [ ] T4. R2: sign-up says it worked. Fail-first test.
-  Blocked: not started.
-- [ ] T5. R39: "Passkey added" message and the list refreshed. Fail-first
+  Blocked: the live check found more unnamed fields (Settings, dashboard
+  search); fixed in an open MR, branch fix/settings-search-labels. Re-check
+  once it is live.
+- [x] T4. R2: sign-up says it worked. Fail-first test.
+  Evidence: already worked; the first walk missed the short message (!203).
+  Browser suite (!216) against vault.cloistr.xyz, 2026-12-30, at 1400 px
+  and 390 px, throwaway accounts since deleted:
+  "Account created successfully! Please log in." was shown. PASS.
+- [x] T5. R39: "Passkey added" message and the list refreshed. Fail-first
   test.
-  Blocked: not started.
-- [ ] T6. R33: the empty-vault import button names every format.
-  Blocked: not started.
+  Evidence: already worked; the first walk missed it (!203).
+  Browser suite (!216) against vault.cloistr.xyz, 2026-12-30, at 1400 px
+  and 390 px, throwaway accounts since deleted:
+  the message shows and the passkey is listed without a reload. PASS.
+- [x] T6. R33: the empty-vault import button names every format.
+  Evidence: shipped with T2b (94885c1); the button reads "Import from another
+  password manager".
+  Browser suite (!216) against vault.cloistr.xyz, 2026-12-30, at 1400 px
+  and 390 px, throwaway accounts since deleted. PASS.
 - [ ] T7. Missing tests for working features: R13 (types), R15 (delete),
   R16 (favourite), R20/R22 (search, filters), R23 (copy), R28 (folders).
   Blocked: not started.
@@ -79,7 +101,7 @@ first. Then changes that need the signed requirements.
 - [ ] T18. R48: Playwright walk in CI.
   Blocked: in review as !216 (manual CI job; 8/8 pass against production).
 - [ ] T19. Each item re-checked on the live site after it ships.
-  Blocked: T12 to T15 done; T1 to T3 not recorded yet.
+  Blocked: only T3 is left of what has shipped.
 
 ## Leftovers
 
