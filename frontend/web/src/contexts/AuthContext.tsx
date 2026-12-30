@@ -1,8 +1,9 @@
-import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useLayoutEffect, useRef, ReactNode } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { withSignerRetry, isRetryableSignerError, isSignedOut } from '@cloistr/ui';
 import { endSignerSession } from '../services/signerSession';
+import { accountName, isOtherAccount, setRequestAccount } from '../services/requestAccount';
 import { getServiceConfig } from '@cloistr/collab-common/config';
 import { deriveAuthKey, normalizeEmail } from '../crypto/vault';
 import { ORIGIN_EVENT_TAG, withProof } from '../services/reauth';
@@ -112,7 +113,7 @@ interface AuthContextType {
    * out. Holds the page to return to; kept after signing in again so the login
    * route can redirect there, and replaced or cleared by the next sign-out.
    */
-  sessionEnded: { returnTo: string } | null;
+  sessionEnded: { returnTo: string; otherAccount?: boolean } | null;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -201,21 +202,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * 401/403 is a genuine "no session" and leaves this null — login IS correct.
    */
   const [signerProbeError, setSignerProbeError] = useState<unknown | null>(null);
-  const [sessionEnded, setSessionEnded] = useState<{ returnTo: string } | null>(null);
+  const [sessionEnded, setSessionEnded] = useState<{ returnTo: string; otherAccount?: boolean } | null>(null);
+
+  // Every request names this account. A layout effect, so it is set before any
+  // effect below sends one.
+  useLayoutEffect(() => setRequestAccount(accountName(user)), [user]);
 
   useEffect(() => {
     const id = axios.interceptors.response.use(undefined, (error) => {
       const authorization = axios.defaults.headers.common['Authorization'];
-      if (isSessionEnded(error, authorization)) {
+      const otherAccount = isOtherAccount(error);
+      if (otherAccount || isSessionEnded(error, authorization)) {
+        if (otherAccount) setRequestAccount(null); // a second refusal is not news
         // Removed first, synchronously: it is what stops a second 401 matching.
         delete axios.defaults.headers.common['Authorization'];
         // Another tab may have signed in again already; leave its session be.
-        if (`Bearer ${localStorage.getItem('vault_token')}` === authorization) {
+        if (authorization && `Bearer ${localStorage.getItem('vault_token')}` === authorization) {
           localStorage.removeItem('vault_token');
           localStorage.removeItem('vault_user');
           localStorage.removeItem('vault_session_mode');
         }
-        setSessionEnded({ returnTo: pageToReturnTo() });
+        setSessionEnded({ returnTo: pageToReturnTo(), otherAccount });
         setToken(null);
         setUser(null);
         setSessionMode(null);

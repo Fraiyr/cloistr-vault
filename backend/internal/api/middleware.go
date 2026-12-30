@@ -19,7 +19,7 @@ func CORSMiddleware() gin.HandlerFunc {
 	return gin.HandlerFunc(func(c *gin.Context) {
 		c.Header("Access-Control-Allow-Origin", "*")
 		c.Header("Access-Control-Allow-Credentials", "true")
-		c.Header("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, accept, origin, Cache-Control, X-Requested-With, "+reauthHeader)
+		c.Header("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, accept, origin, Cache-Control, X-Requested-With, "+reauthHeader+", "+accountHeader)
 		c.Header("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PUT, DELETE, PATCH")
 		
 		if c.Request.Method == "OPTIONS" {
@@ -67,11 +67,12 @@ func LoggingMiddleware() gin.HandlerFunc {
 }
 
 // resolveSignerPubkey validates a Cloistr signer session and returns the
-// associated pubkey, or "" if absent / unreachable. It forwards the caller's
+// associated pubkey, or "" if absent / unreachable. byCookie is true when the
+// browser's cookie decided it, not a credential the client chose. It forwards the caller's
 // session cookie (or Authorization Bearer) to the signer's /api/v1/users/me.
-func resolveSignerPubkey(c *gin.Context, signer config.AuthConfig) string {
+func resolveSignerPubkey(c *gin.Context, signer config.AuthConfig) (pubkey string, byCookie bool) {
 	if signer.SignerURL == "" {
-		return ""
+		return "", false
 	}
 
 	var cookieVal, bearer string
@@ -80,7 +81,7 @@ func resolveSignerPubkey(c *gin.Context, signer config.AuthConfig) string {
 	} else if h := c.GetHeader("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		bearer = strings.TrimPrefix(h, "Bearer ")
 	} else {
-		return ""
+		return "", false
 	}
 
 	// Ask the signer every time: an answer kept here would outlive a sign-out
@@ -90,7 +91,7 @@ func resolveSignerPubkey(c *gin.Context, signer config.AuthConfig) string {
 	client := &http.Client{Timeout: 5 * time.Second}
 	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, signer.SignerURL+"/api/v1/users/me", nil)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	if cookieVal != "" {
 		req.AddCookie(&http.Cookie{Name: signer.CookieName, Value: cookieVal})
@@ -102,21 +103,21 @@ func resolveSignerPubkey(c *gin.Context, signer config.AuthConfig) string {
 	resp, err := client.Do(req)
 	if err != nil {
 		observability.Warn("signer session validation failed", "error", err)
-		return ""
+		return "", false
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return ""
+		return "", false
 	}
 
 	var body struct {
 		Pubkey string `json:"pubkey"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil || body.Pubkey == "" {
-		return ""
+		return "", false
 	}
 
-	return body.Pubkey
+	return body.Pubkey, cookieVal != ""
 }
 
 // AuthMiddleware validates vault session tokens. When no valid vault token is
@@ -136,6 +137,9 @@ func AuthMiddleware(authService *auth.AuthService, signer config.AuthConfig) gin
 				token := tokenParts[1]
 				user, err := authService.ValidateSession(token)
 				if err == nil {
+					if !checkAccount(c, user, false) {
+						return
+					}
 					c.Set("user", user)
 					c.Set("userID", user.ID.String())
 					c.Next()
@@ -153,11 +157,14 @@ func AuthMiddleware(authService *auth.AuthService, signer config.AuthConfig) gin
 		}
 
 		// --- Fallback path: Cloistr signer session ---
-		if pubkey := resolveSignerPubkey(c, signer); pubkey != "" {
+		if pubkey, byCookie := resolveSignerPubkey(c, signer); pubkey != "" {
 			user, err := authService.FindOrProvisionByNostrPubkey(pubkey)
 			if err != nil {
 				observability.Error("signer user provision failed", "error", err, "pubkey_prefix", pubkey[:min(16, len(pubkey))])
 				errors.ServiceUnavailable(errors.CodeServiceUnavailable, "Could not load your account, try again shortly", 5).Abort(c)
+				return
+			}
+			if !checkAccount(c, user, byCookie) {
 				return
 			}
 			c.Set("user", user)

@@ -13,6 +13,7 @@ import (
 	"github.com/coldforge/vault/internal/models"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/coldforge/vault/internal/vault"
 )
 
 type Handlers struct {
@@ -315,13 +316,17 @@ func (h *Handlers) UpdateVault(c *gin.Context) {
 		return
 	}
 
-	vault, err := h.vaultService.UpdateVault(userID, req.EncryptedData, req.Version)
+	saved, err := h.vaultService.UpdateVault(userID, req.EncryptedData, req.Version)
+	if stderrors.Is(err, vault.ErrOtherKey) {
+		errors.Conflict(codeVaultKeyMismatch, "This is not the vault stored for this account. Reload Vault.").Abort(c)
+		return
+	}
 	if err != nil {
 		errors.InternalError(errors.CodeInternalError, "Failed to update vault").Abort(c)
 		return
 	}
 
-	c.JSON(http.StatusOK, vault)
+	c.JSON(http.StatusOK, saved)
 }
 
 // Get API info
