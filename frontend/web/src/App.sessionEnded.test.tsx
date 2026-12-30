@@ -18,6 +18,8 @@ vi.mock('@cloistr/ui', () => ({
   SignerRecovery: () => <p>signer recovery</p>,
   withSignerRetry: (fn: any) => fn(),
   isRetryableSignerError: () => false,
+  signedOutAt: () => 0,
+  onSignedOutElsewhere: () => () => {},
 }));
 vi.mock('@cloistr/collab-common/config', () => ({
   getServiceConfig: () => ({ signerUrl: 'https://signer.test' }),
@@ -106,6 +108,7 @@ afterEach(() => {
 
 function openApp(path = '/') {
   localStorage.setItem('vault_token', 'token-1');
+  localStorage.setItem('vault_token_saved_at', String(Date.now()));
   localStorage.setItem('vault_user', JSON.stringify(ALICE));
   window.history.replaceState(null, '', path);
   render(<BrowserRouter><App /></BrowserRouter>);
@@ -288,6 +291,7 @@ describe('when the server ends the session', () => {
     openApp();
     await screen.findByText('Unlock Your Vault');
     localStorage.setItem('vault_token', 'other-tab');
+    localStorage.setItem('vault_token_saved_at', String(Date.now()));
     endSession();
     await backgroundRequest();
     expect(await screen.findByText('You were signed out')).toBeTruthy();

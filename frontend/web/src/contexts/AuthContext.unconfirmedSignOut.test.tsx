@@ -2,7 +2,7 @@
  * A sign-out the signer never confirmed (it did not answer) leaves the shared
  * "signed out" marker. Opening Vault later, when the signer answers again,
  * used to sign the person straight back in from the signer session. Vault now
- * finishes the sign-out at the signer first and restores nothing, also when
+ * asks the signer again first and restores nothing, also when
  * the signer fails again.
  */
 import React from 'react';
@@ -11,8 +11,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { AuthProvider, useAuth } from './AuthContext';
 
 let marked = false;
+const retrySignOut = vi.fn(async (_url: string) => true);
 const endSignerSession = vi.fn(async (_url: string) => true);
-vi.mock('@cloistr/ui', async (original) => ({ ...(await original<any>()), isSignedOut: () => marked }));
+vi.mock('@cloistr/ui', async (original) => ({ ...(await original<any>()), isSignedOut: () => marked, retrySignOut: (url: string) => retrySignOut(url) }));
 vi.mock('../services/signerSession', () => ({ endSignerSession: (url: string) => endSignerSession(url) }));
 vi.mock('react-hot-toast', () => {
   const toast: any = vi.fn();
@@ -37,6 +38,7 @@ async function open() {
 beforeEach(() => {
   localStorage.clear();
   vi.restoreAllMocks();
+  retrySignOut.mockClear();
   endSignerSession.mockClear();
   marked = false;
 });
@@ -46,9 +48,11 @@ it.each([
   ['the signer fails again', false],
 ])('after an unconfirmed sign-out, opening Vault finishes it and signs nobody in (%s)', async (_name, confirms) => {
   marked = true;
-  endSignerSession.mockResolvedValue(confirms);
+  retrySignOut.mockResolvedValue(confirms);
   const { result, fetchSpy } = await open();
-  expect(endSignerSession).toHaveBeenCalledTimes(1);
+  expect(retrySignOut).toHaveBeenCalledTimes(1);
+  // A full sign-out would also end a newer sign-in made in another app.
+  expect(endSignerSession).not.toHaveBeenCalled();
   expect(result.current.user).toBeNull();
   expect(result.current.sessionMode).toBeNull();
   const asked = fetchSpy.mock.calls.map((c) => String(c[0]));
@@ -57,7 +61,7 @@ it.each([
 
 it('with no unconfirmed sign-out, the signer session signs in as before', async () => {
   const { result } = await open();
-  expect(endSignerSession).not.toHaveBeenCalled();
+  expect(retrySignOut).not.toHaveBeenCalled();
   expect(result.current.user?.pubkey).toBe(PUBKEY);
   expect(result.current.sessionMode).toBe('signer');
 });

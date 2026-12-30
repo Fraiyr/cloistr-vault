@@ -54,6 +54,7 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', vi.fn((url: any) =>
     String(url) === LOGOUT ? signerAnswer() : Promise.resolve({ ok: false, status: 404, json: async () => ({}) })));
   localStorage.setItem('vault_token', 'token-1');
+  localStorage.setItem('vault_token_saved_at', String(Date.now()));
   localStorage.setItem('vault_user', JSON.stringify({ id: 'a', email: 'a@example.invalid', nostr_pubkey: 'ab'.repeat(32) }));
   window.history.replaceState(null, '', '/');
 });
