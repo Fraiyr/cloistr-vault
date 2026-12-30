@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
-import { withSignerRetry, isRetryableSignerError } from '@cloistr/ui';
+import { withSignerRetry, isRetryableSignerError, isSignedOut } from '@cloistr/ui';
+import { endSignerSession } from '../services/signerSession';
 import { getServiceConfig } from '@cloistr/collab-common/config';
 import { deriveAuthKey, normalizeEmail } from '../crypto/vault';
 import { ORIGIN_EVENT_TAG, withProof } from '../services/reauth';
@@ -320,6 +321,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    */
   const doSignerProbe = async (): Promise<void> => {
     setSignerProbeError(null);
+    // A sign-out in this browser that the signer never confirmed (it did not
+    // answer) leaves the shared marker. Its session may still be alive: finish
+    // the sign-out first and restore nothing, also if the signer fails again.
+    // Otherwise the person is signed back in without a password.
+    // Read it the way @cloistr/ui does: without its runtime config it throws,
+    // and that is not a sign-out.
+    let unconfirmedSignOut = false;
+    try {
+      unconfirmedSignOut = isSignedOut();
+    } catch {
+      unconfirmedSignOut = false;
+    }
+    if (unconfirmedSignOut) {
+      await endSignerSession(getServiceConfig().signerUrl);
+      localStorage.removeItem('vault_session_mode');
+      return;
+    }
     try {
       const signerUser = await withSignerRetry<User | null>(
         async () => {
