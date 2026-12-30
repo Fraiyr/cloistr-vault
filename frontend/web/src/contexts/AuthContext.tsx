@@ -138,6 +138,21 @@ function makeRetryableError(cause: unknown): Error & { code: string } {
   return err;
 }
 
+/** The longest Vault keeps a person on the spinner because the signer is busy. */
+const MAX_BUSY_WAIT_MS = 10_000;
+
+/**
+ * How long a 429 asks us to wait, in ms: Retry-After in seconds or as a date.
+ * 0 when it does not say. Browsers hide the header from other sites unless the
+ * signer's answer exposes it, so "does not say" is an ordinary case.
+ */
+function retryAfterMs(resp: Response): number {
+  const value = resp.headers.get('Retry-After')?.trim();
+  if (!value) return 0;
+  const ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+  return Number.isFinite(ms) ? Math.max(0, ms) : 0;
+}
+
 /**
  * True when an error means the vault session behind `authorization` has ended.
  *
@@ -313,8 +328,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    *
    * THREE OUTCOMES:
    *  - success:    session found, setUser + setSessionMode('signer')
-   *  - no-session: HTTP 4xx, fall through — user stays null, login is correct
-   *  - retryable exhausted: network error after 3 attempts, setSignerProbeError
+   *  - no-session: HTTP 4xx other than 429, fall through — user stays null, login is correct
+   *  - retryable exhausted: network error, 429 or 5xx after 3 attempts, setSignerProbeError
    *
    * This function is exported as retrySignerProbe so the recovery screen can
    * call it when the user clicks "Try again".
@@ -338,9 +353,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem('vault_session_mode');
       return;
     }
+    // Set by a 429: the earliest time the signer wants to be asked again.
+    let notBefore = 0;
+    // Set when that is too far off to wait for: stop asking, show "Try again".
+    let busyTooLong = false;
     try {
       const signerUser = await withSignerRetry<User | null>(
         async () => {
+          const wait = notBefore - Date.now();
+          if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
           const signerUrl = getServiceConfig().signerUrl;
           const ask = async (path: string): Promise<Response> => {
             let resp: Response;
@@ -352,9 +373,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               // and try again before giving up.
               throw makeRetryableError(fetchErr);
             }
+            // A 429 is a busy signer, and says nothing about the session
+            // either. Wait as long as it asks before the next attempt.
+            if (resp.status === 429) {
+              const wait = retryAfterMs(resp);
+              notBefore = Date.now() + wait;
+              if (wait > MAX_BUSY_WAIT_MS) {
+                busyTooLong = true;
+                // No retryable code: withSignerRetry must stop here.
+                throw new Error('signer answered 429');
+              }
+            }
             // A 5xx is the signer failing, not a decision that there is no
             // session: retry, then end on "Try again", never on sign-in.
-            if (resp.status >= 500) {
+            if (resp.status === 429 || resp.status >= 500) {
               throw makeRetryableError(new Error(`signer answered ${resp.status}`));
             }
             return resp;
@@ -384,8 +416,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               } as User;
             }
           }
-          // HTTP 4xx: the signer reached a decision that there is no valid
-          // session. This is NOT retryable (5xx was retried above).
+          // Any other 4xx: the signer reached a decision that there is no
+          // valid session. This is NOT retryable (429 and 5xx were above).
           // Return null to signal "no session, fall through to login".
           return null;
         },
@@ -406,11 +438,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // withSignerRetry rethrows after all attempts are exhausted.
       // The error carries code='CONNECTION_FAILED', so isRetryableSignerError
       // is true — this was a transient failure, NOT a session invalidation.
-      if (isRetryableSignerError(err)) {
+      if (busyTooLong || isRetryableSignerError(err)) {
         // Keep vault_session_mode if it was set: we believe the user still has
         // a valid signer session, we just couldn't reach it. Clearing the flag
         // here would send them to the login page — exactly the bug we are fixing.
-        setSignerProbeError(err);
+        setSignerProbeError(busyTooLong ? makeRetryableError(err) : err);
       } else {
         // Unexpected terminal error during the probe. Treat as no-session.
         localStorage.removeItem('vault_session_mode');
