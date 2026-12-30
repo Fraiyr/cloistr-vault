@@ -14,6 +14,8 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'report' }]],
   use: {
     baseURL: process.env.VAULT_URL ?? 'http://localhost:7710',
+    // Without this a wrong selector eats the whole test, and its clean-up with it.
+    actionTimeout: 30_000,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     // A browser already on this machine, when Playwright's own is not installed.

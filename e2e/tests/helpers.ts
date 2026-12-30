@@ -1,5 +1,7 @@
 import { test as base, expect, type Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 export interface Account { email: string; password: string }
 
@@ -39,12 +41,20 @@ export async function paceAuth(page: Page, needed = 4) {
   }
 }
 
+// A throwaway's sign-in is on disk before the account exists and goes when the
+// account is proved deleted, so a run that breaks never strands an account.
+const ACCOUNTS = join(__dirname, '..', '.accounts');
+const accountFile = (a: Account) => join(ACCOUNTS, `${a.email}.json`);
+
 export function throwaway(): Account {
-  return {
+  const a = {
     email: `vault-e2e-${randomBytes(6).toString('hex')}@example.com`,
     // Meets the sign-up rules: 8+ characters, upper, lower and a digit.
     password: `Ee2e-${randomBytes(9).toString('base64url')}9`,
   };
+  mkdirSync(ACCOUNTS, { recursive: true, mode: 0o700 });
+  writeFileSync(accountFile(a), JSON.stringify(a), { mode: 0o600 });
+  return a;
 }
 
 /** The dashboard is open: the vault is unlocked. */
@@ -133,6 +143,7 @@ export async function expectGone(page: Page, a: Account) {
   await signInForm(page, a);
   expect((await answer).status(), 'the deleted account must not sign in').toBe(401);
   await expect(page).toHaveURL(/\/login/);
+  rmSync(accountFile(a), { force: true });
 }
 
 export async function addLogin(page: Page, name: string, notes: string) {
@@ -148,4 +159,24 @@ export async function addLogin(page: Page, name: string, notes: string) {
 export async function expectNoSidewaysScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow, 'horizontal overflow in px').toBeLessThanOrEqual(1);
+}
+
+/** Folders are a drawer on a phone and a side panel on a wide screen. */
+export async function openFolders(page: Page) {
+  const show = page.getByRole('button', { name: 'Show folders' });
+  if (await show.first().isVisible()) await show.first().click();
+  await expect(page.getByRole('button', { name: 'New Folder' })).toBeInViewport();
+}
+
+export async function addFolder(page: Page, name: string) {
+  await openFolders(page);
+  await page.getByRole('button', { name: 'New Folder' }).click();
+  await page.getByPlaceholder('Folder name').fill(name);
+  await page.getByPlaceholder('Folder name').press('Enter');
+  await expect(page.getByRole('button', { name: `Rename folder ${name}` })).toBeAttached();
+}
+
+/** Closes the phone's folder drawer; nothing to do on a wide screen. */
+export async function closeFolders(page: Page) {
+  if ((page.viewportSize()?.width ?? 0) < 768) await page.getByTitle('Hide sidebar').click();
 }
