@@ -5,8 +5,7 @@ import { useForm } from 'react-hook-form';
 import { Header } from '@cloistr/ui';
 import { useAuth } from '../contexts/AuthContext';
 import { createInitialEnvelope } from '../crypto/vault';
-import { Mail, Key, Eye, EyeOff } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { Eye, EyeOff } from 'lucide-react';
 
 interface RegisterForm {
   email: string;
@@ -17,8 +16,6 @@ interface RegisterForm {
 export default function Register() {
   const { register: registerUser, loading } = useAuth();
   const navigate = useNavigate();
-  const [authMethod, setAuthMethod] = useState<'email' | 'nostr'>('email');
-  const [nostrPublicKey, setNostrPublicKey] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   
@@ -42,18 +39,6 @@ export default function Register() {
     }
   };
 
-  const onNostrRegister = async () => {
-    if (!nostrPublicKey || nostrPublicKey.length !== 64) {
-      toast.error('Please enter a valid 64-character Nostr public key');
-      return;
-    }
-
-    // Deliberately does not build a vault yet. The previous version encrypted
-    // one under the Nostr *public* key — which is public, so it protected
-    // nothing — and then discarded the result without registering anything.
-    toast.error('Nostr registration requires additional setup - feature coming soon');
-  };
-
   return (
     <div className="min-h-dvh flex flex-col bg-cloistr-bg">
       <Header
@@ -75,35 +60,6 @@ export default function Register() {
           </div>
 
           <div className="card-content space-y-6">
-            {/* Auth Method Toggle */}
-            <div className="flex bg-cloistr-bg-hover rounded-lg p-1">
-              <button
-                type="button"
-                className={`flex-1 py-2 px-4 text-sm font-medium rounded-md transition-colors ${
-                  authMethod === 'email'
-                    ? 'bg-cloistr-bg-elevated text-cloistr-primary-text shadow-sm'
-                    : 'text-cloistr-text-muted hover:text-cloistr-text'
-                }`}
-                onClick={() => setAuthMethod('email')}
-              >
-                <Mail className="w-4 h-4 inline mr-2" />
-                Email
-              </button>
-              <button
-                type="button"
-                className={`flex-1 py-2 px-4 text-sm font-medium rounded-md transition-colors ${
-                  authMethod === 'nostr'
-                    ? 'bg-cloistr-bg-elevated text-cloistr-primary-text shadow-sm'
-                    : 'text-cloistr-text-muted hover:text-cloistr-text'
-                }`}
-                onClick={() => setAuthMethod('nostr')}
-              >
-                <Key className="w-4 h-4 inline mr-2" />
-                Nostr
-              </button>
-            </div>
-
-            {authMethod === 'email' ? (
               <form onSubmit={handleSubmit(onEmailSubmit)} className="space-y-4">
                 <div>
                   <label htmlFor="email" className="block text-sm font-medium text-cloistr-text mb-2">
@@ -218,47 +174,15 @@ export default function Register() {
                   {loading ? 'Creating account...' : 'Create Account'}
                 </button>
               </form>
-            ) : (
-              <div className="space-y-4">
-                <div>
-                  <label htmlFor="nostrKey" className="block text-sm font-medium text-cloistr-text mb-2">
-                    Nostr Public Key
-                  </label>
-                  <input
-                    id="nostrKey"
-                    type="text"
-                    value={nostrPublicKey}
-                    onChange={(e) => setNostrPublicKey(e.target.value)}
-                    className="input w-full font-mono text-sm"
-                    placeholder="Enter your 64-character Nostr public key"
-                    maxLength={64}
-                  />
-                  <p className="mt-1 text-xs text-cloistr-text-muted">
-                    Your public key should be 64 hexadecimal characters
-                  </p>
-                </div>
 
-                <div className="bg-cloistr-bg-hover/50 p-3 rounded-lg">
-                  <h4 className="text-sm font-medium text-cloistr-text mb-2">🔑 Nostr Integration</h4>
-                  <ul className="text-xs text-cloistr-text-muted space-y-1">
-                    <li>• Your vault will be encrypted using your Nostr identity</li>
-                    <li>• Requires a Nostr client for authentication</li>
-                    <li>• Currently in development - coming soon</li>
-                  </ul>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={onNostrRegister}
-                  disabled={loading || !nostrPublicKey}
-                  className="btn-primary w-full"
-                >
-                  {loading ? 'Creating account...' : 'Create Account with Nostr'}
-                </button>
-              </div>
-            )}
-
-            <div className="text-center">
+            <div className="text-center space-y-2">
+              <p className="text-sm text-cloistr-text-muted">
+                Have a Nostr key?{' '}
+                <Link to="/login" className="text-cloistr-primary-text hover:underline">
+                  Sign in with your Nostr key
+                </Link>
+                . Your vault account is created the first time.
+              </p>
               <p className="text-sm text-cloistr-text-muted">
                 Already have an account?{' '}
                 <Link to="/login" className="text-cloistr-primary-text hover:underline">

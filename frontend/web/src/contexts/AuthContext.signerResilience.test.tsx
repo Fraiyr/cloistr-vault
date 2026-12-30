@@ -155,7 +155,7 @@ describe('AuthContext signer probe resilience (Parts 1-2)', () => {
   });
 
   it('sets user and sessionMode on a successful probe', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(buildSignerResponse(TEST_PUBKEY));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => buildSignerResponse(TEST_PUBKEY));
 
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <AuthProvider>{children}</AuthProvider>
@@ -302,7 +302,7 @@ describe('ProtectedRoute signer-recovery rendering (Part 3)', () => {
   });
 
   it('shows protected content after successful probe', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(buildSignerResponse(TEST_PUBKEY));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => buildSignerResponse(TEST_PUBKEY));
 
     render(
       <MemoryRouter>

@@ -323,18 +323,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const signerUser = await withSignerRetry<User | null>(
         async () => {
-          let resp: Response;
-          try {
-            resp = await fetch(`${getServiceConfig().signerUrl}/api/v1/users/me`, {
-              credentials: 'include',
-            });
-          } catch (fetchErr) {
-            // Network-level failure: socket closed, DNS failed, offline.
-            // Promote to a retryable error so withSignerRetry will back off
-            // and try again before giving up.
-            throw makeRetryableError(fetchErr);
+          const signerUrl = getServiceConfig().signerUrl;
+          const ask = async (path: string): Promise<Response> => {
+            let resp: Response;
+            try {
+              resp = await fetch(`${signerUrl}${path}`, { credentials: 'include' });
+            } catch (fetchErr) {
+              // Network-level failure: socket closed, DNS failed, offline.
+              // Promote to a retryable error so withSignerRetry will back off
+              // and try again before giving up.
+              throw makeRetryableError(fetchErr);
+            }
+            // A 5xx is the signer failing, not a decision that there is no
+            // session: retry, then end on "Try again", never on sign-in.
+            if (resp.status >= 500) {
+              throw makeRetryableError(new Error(`signer answered ${resp.status}`));
+            }
+            return resp;
+          };
+
+          // VAULT-03: /api/v1/session answers 200 whether or not anyone is
+          // signed in, so a signed-out page makes no failing request. Only
+          // with a session does Vault ask users/me for the name and address.
+          // A signer without the route answers 4xx: ask users/me as before.
+          const state = await ask('/api/v1/session');
+          if (state.ok) {
+            const body = await state.json().catch(() => null);
+            if (body?.authenticated === false) return null;
           }
 
+          const resp = await ask('/api/v1/users/me');
           if (resp.ok) {
             const data = await resp.json();
             if (data?.pubkey) {
@@ -348,8 +366,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               } as User;
             }
           }
-          // HTTP 4xx/5xx: probe reached the server but there is no valid
-          // session. This is NOT retryable — the server made a decision.
+          // HTTP 4xx: the signer reached a decision that there is no valid
+          // session. This is NOT retryable (5xx was retried above).
           // Return null to signal "no session, fall through to login".
           return null;
         },

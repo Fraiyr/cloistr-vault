@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Lock, Eye, EyeOff, LogOut, Fingerprint } from 'lucide-react';
 import { useVault } from '../contexts/VaultContext';
 import { useAuth } from '../contexts/AuthContext';
+import { getServiceConfig } from '@cloistr/collab-common/config';
+import { endSignerSession } from '../services/signerSession';
 
 interface UnlockModalProps {
   onUnlock?: () => void;
@@ -55,7 +57,11 @@ export default function UnlockModal({ onUnlock }: UnlockModalProps) {
   };
 
   const handleLogout = () => {
+    // Clear this page first, then end the Cloistr signer session too, as the
+    // header's Sign Out does. Without it the signer signs the person straight
+    // back in on the next load, and a different account is never reachable.
     logout();
+    void endSignerSession(getServiceConfig().signerUrl);
   };
 
   if (!isLocked) return null;

@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useVault, VaultEntry } from '../contexts/VaultContext';
-import { Globe, StickyNote, CreditCard, User, Star, Eye, EyeOff, Copy, ExternalLink, Shield, Plus, Lock, Search, PanelLeftClose, PanelLeft, Timer, Download, Upload, Paperclip, Settings2, CheckCircle } from 'lucide-react';
+import { KeyRound, Globe, StickyNote, CreditCard, User, Star, Eye, EyeOff, Copy, ExternalLink, Shield, Plus, Lock, Search, PanelLeftClose, PanelLeft, Timer, Download, Upload, Paperclip, Settings2, CheckCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import VaultEntryModal from './VaultEntryModal';
 import FolderTree from './FolderTree';
 import SecurityAudit from './SecurityAudit';
 import ImportModal from './ImportModal';
 import { buildExport } from '../vaultExport';
+import PasswordGenerator from './PasswordGenerator';
 import { totp, totpSecondsRemaining } from '../crypto/totp';
 import { passwordStrength } from '../crypto/password-strength';
 
@@ -106,6 +107,8 @@ export default function Dashboard() {
   // 375px viewport — 68% of the screen — with the entry list crushed beside it.
   const [mobileFoldersOpen, setMobileFoldersOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
+  // vault-core R17: on top of the type filter, not instead of it.
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [exportWarningOpen, setExportWarningOpen] = useState(false);
   const exportButtonRef = useRef<HTMLButtonElement>(null);
@@ -130,18 +133,24 @@ export default function Dashboard() {
       next?.focus();
     }
   };
+  // vault-core R27: the generator on its own, not only inside an item.
+  const [generatorOpen, setGeneratorOpen] = useState(false);
   // On small screens the details panel is shown by toggling — avoids the
   // two-column layout eating the full width.
   const [showDetails, setShowDetails] = useState(false);
 
+  const query = searchQuery.toLowerCase();
   const filteredEntries = vaultData?.entries.filter(entry => {
-    const matchesSearch = searchQuery === '' ||
-      entry.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      entry.fields.username?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      entry.fields.url?.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch = query === '' ||
+      entry.name.toLowerCase().includes(query) ||
+      entry.fields.username?.toLowerCase().includes(query) ||
+      entry.fields.url?.toLowerCase().includes(query) ||
+      // vault-core R21: words in the notes find the item too.
+      (entry.notes ?? '').toLowerCase().includes(query);
     const matchesType = typeFilter === null || entry.type === typeFilter;
     const matchesFolder = selectedFolderId === null || entry.folder_id === selectedFolderId;
-    return matchesSearch && matchesType && matchesFolder;
+    const matchesFavorite = !favoritesOnly || entry.favorite;
+    return matchesSearch && matchesType && matchesFolder && matchesFavorite;
   }) || [];
 
   const selectedFolderName = selectedFolderId
@@ -334,6 +343,16 @@ export default function Dashboard() {
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <button
+              onClick={() => setGeneratorOpen(true)}
+              className="btn-outline text-sm"
+              style={{ minHeight: '44px' }}
+              aria-label="Generate password"
+              title="Generate password"
+            >
+              <KeyRound className="h-4 w-4 mr-1 sm:mr-2" />
+              <span className="hidden sm:inline">Generate</span>
+            </button>
+            <button
               onClick={() => setImportOpen(true)}
               className="btn-outline text-sm"
               style={{ minHeight: '44px' }}
@@ -412,6 +431,19 @@ export default function Dashboard() {
                 {label}
               </button>
             ))}
+            <button
+              onClick={() => setFavoritesOnly((on) => !on)}
+              aria-pressed={favoritesOnly}
+              style={{ minHeight: '44px' }}
+              className={`px-3 py-1 rounded-md text-sm whitespace-nowrap transition-colors flex-shrink-0 inline-flex items-center gap-1 ${
+                favoritesOnly
+                  ? 'bg-cloistr-primary text-white'
+                  : 'bg-cloistr-bg-hover hover:bg-cloistr-bg-hover/80'
+              }`}
+            >
+              <Star className="h-3 w-3" aria-hidden="true" />
+              Favorites
+            </button>
           </div>
         </div>
 
@@ -832,6 +864,8 @@ export default function Dashboard() {
           </div>
         </div>
       )}
+
+      <PasswordGenerator isOpen={generatorOpen} onClose={() => setGeneratorOpen(false)} />
     </div>
   );
 }
