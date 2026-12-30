@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useLayoutEffect,
 import { useAuth } from './AuthContext';
 import * as vaultCrypto from '../crypto/vault';
 import type { UnlockedVault } from '../crypto/vault';
+import { ACCOUNT_HEADER, accountName } from '../services/requestAccount';
 import { PrfCancelledError, PrfUnsupportedError, evaluatePrf, evaluatePrfForCredential } from '../crypto/prf';
 import axios from 'axios';
 import toast from 'react-hot-toast';
@@ -108,6 +109,9 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   // read it synchronously. Holding the DEK here means the master password is
   // needed exactly once, at unlock, and is never retained afterwards.
   const sessionRef = useRef<UnlockedVault<VaultData> | null>(null);
+  // The account the open vault was unlocked for. Saves name it, not whoever is
+  // signed in by the time they are sent.
+  const unlockedForRef = useRef<string | null>(null);
   const [vaultData, setVaultData] = useState<VaultData | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -151,6 +155,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   // declared further down would still be in its temporal dead zone.
   const openSession = (session: UnlockedVault<VaultData>) => {
     sessionRef.current = session;
+    unlockedForRef.current = accountName(user);
     setVaultData(session.data);
     setIsLocked(false);
     setLastActivityTime(Date.now());
@@ -211,6 +216,13 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   // unregisters its draft in a passive cleanup, which React runs after this.
   useLayoutEffect(() => {
     if (signedIn) {
+      // Another account without a sign-out between: the open vault is not theirs.
+      if (sessionRef.current && unlockedForRef.current !== accountName(user)) {
+        signOutsRef.current += 1;
+        lock();
+        lockedBlobRef.current = null;
+        vaultVersionRef.current = 0;
+      }
       ownerRef.current = account;
       return;
     }
@@ -348,7 +360,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     const response = await axios.put('/vault', {
       encrypted_data: vaultCrypto.serialize(session),
       version: vaultVersionRef.current,
-    });
+    }, unlockedForRef.current ? { headers: { [ACCOUNT_HEADER]: unlockedForRef.current } } : undefined);
     // Track the server's new version so consecutive saves in one session do
     // not send a stale one. Without this only the first save would line up.
     if (typeof response.data?.version === 'number') {

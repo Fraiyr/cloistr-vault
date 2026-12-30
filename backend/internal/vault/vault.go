@@ -58,7 +58,8 @@ func (s *Service) UpdateVault(userID uuid.UUID, data []byte, version int) (*mode
 	// Check current version for optimistic concurrency control
 	var currentVersion int
 	var vaultID uuid.UUID
-	err = tx.QueryRow("SELECT id, version FROM vaults WHERE user_id = $1", userID).Scan(&vaultID, &currentVersion)
+	var stored []byte
+	err = tx.QueryRow("SELECT id, version, encrypted_data FROM vaults WHERE user_id = $1", userID).Scan(&vaultID, &currentVersion, &stored)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("vault not found for user")
@@ -71,18 +72,26 @@ func (s *Service) UpdateVault(userID uuid.UUID, data []byte, version int) (*mode
 		return nil, fmt.Errorf("vault conflict: expected version %d, got %d", currentVersion, version)
 	}
 	
+	if !keepsKey(stored, data) {
+		return nil, ErrOtherKey
+	}
+
 	// Update vault with incremented version
 	now := time.Now()
 	newVersion := version + 1
 	
-	_, err = tx.Exec(`
+	// The version again: another save may have landed since it was read.
+	res, err := tx.Exec(`
 		UPDATE vaults 
 		SET encrypted_data = $1, version = $2, last_modified = $3 
-		WHERE user_id = $4`,
-		data, newVersion, now, userID)
+		WHERE user_id = $4 AND version = $5`,
+		data, newVersion, now, userID, version)
 	
 	if err != nil {
 		return nil, fmt.Errorf("failed to update vault: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return nil, fmt.Errorf("vault conflict: version %d was replaced meanwhile", version)
 	}
 	
 	// Commit transaction

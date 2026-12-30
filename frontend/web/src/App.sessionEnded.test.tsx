@@ -295,6 +295,59 @@ describe('when the server ends the session', () => {
   });
 });
 
+describe('when a request is refused because another account is signed in here', () => {
+  const OTHER: Reply = { status: 409, data: { code: 'ACCOUNT_MISMATCH', message: 'Someone else signed in here' } };
+
+  it('names its account on every request, locks, says why, and keeps the unsaved item encrypted', async () => {
+    const named: unknown[] = [];
+    intercept = (c) => {
+      if (c.url !== '/auth/login') named.push(c.headers['X-Vault-Account']);
+      return c.method === 'put' ? OTHER : undefined;
+    };
+    openApp();
+    await unlock();
+    await typeNewItem();
+    fireEvent.click(screen.getByRole('button', { name: 'Add Item' }));
+
+    expect(await screen.findByText('Someone else signed in here')).toBeTruthy();
+    expect(await screen.findByText(/unsaved item is kept, encrypted/)).toBeTruthy();
+    expect(document.body.innerHTML).not.toContain(TYPED);
+    expect(puts).toBe(0);
+    expect(named.length).toBeGreaterThan(1);
+    expect(new Set(named)).toEqual(new Set(['alice']));
+
+    // Its owner signs in again, unlocks, and finds it.
+    intercept = () => undefined;
+    await signIn();
+    await unlock();
+    expect(await screen.findByDisplayValue(TYPED, {}, { timeout: 15000 })).toBeTruthy();
+  }, 60000);
+
+  it('signer session: a page opened by one person never saves over the next one', async () => {
+    const [A, B] = ['a'.repeat(64), 'b'.repeat(64)];
+    let cookie = A; // the browser's one Cloistr session, shared by every page
+    const vaults: Record<string, string | null> = { [A]: null, [B]: 'the vault of B' };
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ authenticated: true, pubkey: cookie }) })));
+    intercept = (c) => {
+      const name = c.headers['X-Vault-Account'];
+      if (name && name !== cookie) return OTHER;
+      if (c.url !== '/vault') return { status: 404 };
+      if (c.method === 'put') vaults[cookie] = JSON.parse(c.data).encrypted_data;
+      return { status: 200, data: { encrypted_data: vaults[cookie], version: 1 } };
+    };
+    window.history.replaceState(null, '', '/');
+    render(<BrowserRouter><App /></BrowserRouter>);
+    await unlock();
+    await typeNewItem();
+
+    cookie = B;
+    fireEvent.click(screen.getByRole('button', { name: 'Add Item' }));
+    expect(await screen.findByText('Someone else signed in here')).toBeTruthy();
+    expect(vaults[B]).toBe('the vault of B');
+    expect(document.body.innerHTML).not.toContain(TYPED);
+  }, 60000);
+});
+
 describe('what does not sign the user out', () => {
   const cases: Array<[string, string, Reply]> = [
     ['a 403', '/vault', { status: 403, data: { code: 'FORBIDDEN' } }],
