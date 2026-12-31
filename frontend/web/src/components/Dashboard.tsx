@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useVault, VaultEntry } from '../contexts/VaultContext';
 import { KeyRound, Globe, StickyNote, CreditCard, User, Star, Eye, EyeOff, Copy, ExternalLink, Shield, Plus, Lock, Search, PanelLeftClose, PanelLeft, Timer, Download, Upload, Paperclip, Settings2, CheckCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { copySecret } from '../clipboard';
 import VaultEntryModal from './VaultEntryModal';
 import FolderTree from './FolderTree';
 import SecurityAudit from './SecurityAudit';
@@ -47,7 +48,10 @@ function TotpCodeDisplay({ secret }: { secret: string }) {
       </span>
       <span className={`text-sm ${color}`}>{seconds}s</span>
       <button
-        onClick={() => navigator.clipboard.writeText(code).then(() => toast.success('Code copied'))}
+        onClick={() => copySecret(code, 'code', { info: (m) => toast(m) }).then(
+          () => toast.success('Code copied'),
+          () => toast.error('Failed to copy to clipboard'),
+        )}
         className="p-1 text-cloistr-text-muted hover:text-cloistr-text"
         style={{ minHeight: '44px', minWidth: '44px' }}
         title="Copy code"
@@ -175,9 +179,16 @@ export default function Dashboard() {
     setShowPasswords(prev => ({ ...prev, [entryId]: !prev[entryId] }));
   };
 
+  // Secrets (passwords, card numbers and codes, secret keys) are cleared from
+  // the clipboard again after 30 s (vault-core R24); other fields are not.
+  const SECRET_FIELDS = /^(password|cvv|number|pin|secret)$/i;
   const copyToClipboard = async (text: string, label: string) => {
     try {
-      await navigator.clipboard.writeText(text);
+      if (SECRET_FIELDS.test(label)) {
+        await copySecret(text, label.toLowerCase(), { info: (m) => toast(m) });
+      } else {
+        await navigator.clipboard.writeText(text);
+      }
       toast.success(`${label} copied to clipboard`);
     } catch {
       toast.error('Failed to copy to clipboard');
