@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { getServiceConfig } from '@cloistr/collab-common/config';
 import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
-import { Header, LoginModal } from '@cloistr/ui';
+import { Header } from '@cloistr/ui';
 import { useAuth } from '../contexts/AuthContext';
+import CloistrSignIn from './CloistrSignIn';
 import { Mail, Key, Fingerprint } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -187,15 +188,7 @@ export default function Login({ notice }: { notice?: React.ReactNode }) {
         auth={{ authenticated: false, onSignIn: openCloistrSignIn }}
         signerUrl={getServiceConfig().signerUrl}
       />
-      <LoginModal
-        isOpen={cloistrOpen}
-        onClose={closeCloistrSignIn}
-        signerUrl={getServiceConfig().signerUrl}
-        mode="session"
-        // Signing in sets the shared Cloistr session cookie; reloading lets
-        // Vault's signer check pick it up and open the account.
-        onSession={() => { leaving.current = true; window.location.assign('/'); }}
-      />
+      {cloistrOpen && <CloistrSignIn onDone={closeCloistrSignIn} />}
       <div className="flex-1 flex items-center justify-center">
       <div className="max-w-md w-full space-y-8 p-8">
         <div className="card">

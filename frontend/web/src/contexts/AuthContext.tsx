@@ -6,7 +6,7 @@ import { endSignerSession } from '../services/signerSession';
 import { accountName, isOtherAccount, setRequestAccount } from '../services/requestAccount';
 import { getServiceConfig } from '@cloistr/collab-common/config';
 import { deriveAuthKey, normalizeEmail } from '../crypto/vault';
-import { ORIGIN_EVENT_TAG, withProof } from '../services/reauth';
+import { EventSigner, ORIGIN_EVENT_TAG, withProof } from '../services/reauth';
 
 /** Shown when a request never got an answer, so it is not mistaken for a refusal. */
 const UNREACHABLE_MESSAGE = 'Could not reach Vault. Check your connection and try again.';
@@ -72,12 +72,15 @@ interface WebAuthnCredential {
 /** How a passkey autofill request ended. */
 export type PasskeyAutofillOutcome = 'signed-in' | 'aborted' | 'unsupported' | 'failed';
 
+type SignerProbeOutcome = 'signed-in' | 'none' | 'unreachable';
+
 interface AuthContextType {
   user: User | null;
   token: string | null;
   login: (email: string, password: string) => Promise<void>;
   /** Signs in with a NIP-07 browser extension (window.nostr). */
-  loginWithNostr: () => Promise<void>;
+  /** With the browser's extension, or with a signer the caller has connected. */
+  loginWithNostr: (connected?: EventSigner, signal?: AbortSignal) => Promise<void>;
   getLightningChallenge: (lightningAddress: string) => Promise<LightningChallenge>;
   loginWithLightning: (k1: string, signature: string, linkingKey: string) => Promise<void>;
   register: (email: string, password: string, vaultData: string) => Promise<void>;
@@ -108,6 +111,12 @@ interface AuthContextType {
   signerProbeError: unknown | null;
   /** Re-runs the signer probe. Call from a recovery screen, not silently. */
   retrySignerProbe: () => Promise<void>;
+  /**
+   * Asks the signer once more whether someone is signed in, and signs them in
+   * here if so. For the sign-in page: a signer that does not answer is only
+   * reported, not recorded as signerProbeError.
+   */
+  checkSignerSession: (signal: AbortSignal) => Promise<SignerProbeOutcome>;
   /**
    * Set when the server ended the vault session, as opposed to the user logging
    * out. Holds the page to return to; kept after signing in again so the login
@@ -405,8 +414,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    *
    * This function is exported as retrySignerProbe so the recovery screen can
    * call it when the user clicks "Try again".
+   *
+   * With a signal it runs for the sign-in page (checkSignerSession): once
+   * aborted it changes nothing, and a failure is returned, not recorded.
    */
-  const doSignerProbe = async (): Promise<void> => {
+  const doSignerProbe = async (signal?: AbortSignal): Promise<SignerProbeOutcome> => {
     setSignerProbeError(null);
     // A sign-out in this browser that the signer never confirmed (it did not
     // answer) leaves the shared marker. Its session may still be alive: finish
@@ -425,7 +437,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // sign-in made since with an extension or a signer link in another app.
       await retrySignOut(getServiceConfig().signerUrl);
       localStorage.removeItem('vault_session_mode');
-      return;
+      return 'none';
     }
     // Set by a 429: the earliest time the signer wants to be asked again.
     let notBefore = 0;
@@ -514,18 +526,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         { attempts: 3, baseDelayMs: 300, maxDelayMs: 4000 },
       );
 
+      if (signal?.aborted) return 'none';
       if (signerUser !== null) {
         signerSinceRef.current = Date.now();
         setUser(signerUser);
         setSessionMode('signer');
         localStorage.setItem('vault_session_mode', 'signer');
+        return 'signed-in';
       } else {
         // Genuine no-session from the server. Clearing this flag is correct:
         // the user is not signed in via the signer.
         localStorage.removeItem('vault_session_mode');
         // signerProbeError stays null — the user should see the login page.
+        return 'none';
       }
     } catch (err) {
+      console.debug('Signer probe failed:', err);
+      if (signal) return 'unreachable';
       // withSignerRetry rethrows after all attempts are exhausted.
       // The error carries code='CONNECTION_FAILED', so isRetryableSignerError
       // is true — this was a transient failure, NOT a session invalidation.
@@ -538,7 +555,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Unexpected terminal error during the probe. Treat as no-session.
         localStorage.removeItem('vault_session_mode');
       }
-      console.debug('Signer probe failed:', err);
+      return 'unreachable';
     }
   };
 
@@ -589,10 +606,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const loginWithNostr = async () => {
+  const loginWithNostr = async (connected?: EventSigner, signal?: AbortSignal) => {
     try {
-      setLoading(true);
-      const nostr = (window as any).nostr;
+      // The spinner replaces the sign-in page, and with it the caller that
+      // holds a connected signer; that caller shows its own wait.
+      if (!connected) setLoading(true);
+      const nostr = connected ?? (window as any).nostr;
       if (!nostr?.getPublicKey || !nostr?.signEvent) {
         throw new Error('No Nostr browser extension found. Install one (for example nos2x or Alby), or sign in through the Cloistr signer.');
       }
@@ -603,15 +622,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { data } = await axios.post('/auth/nostr/challenge', { public_key: pubkey });
       const signed = await nostr.signEvent({
         kind: 22242,
+        ...(connected && { pubkey }),
         created_at: Math.floor(Date.now() / 1000),
         tags: [['challenge', data.challenge], [ORIGIN_EVENT_TAG, window.location.origin]],
         content: '',
       });
+      if (signal?.aborted) throw new Error('cancelled');
       const response = await axios.post('/auth/login', {
         method: 'nostr',
         nostr_pubkey: pubkey,
         signed_event: JSON.stringify(signed),
       });
+      if (signal?.aborted) throw new Error('cancelled');
 
       const { token: newToken, user: newUser } = response.data;
 
@@ -627,7 +649,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       toast.success('Successfully logged in with Nostr!');
     } catch (error: any) {
       const message = error.response?.data?.message || error.response?.data?.error || error.message || 'Nostr login failed';
-      toast.error(message);
+      if (!signal?.aborted) toast.error(message);
       throw error;
     } finally {
       setLoading(false);
@@ -1148,6 +1170,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessionMode,
     signerProbeError,
     retrySignerProbe,
+    checkSignerSession: doSignerProbe,
     sessionEnded,
   };
 

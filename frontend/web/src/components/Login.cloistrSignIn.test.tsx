@@ -9,11 +9,13 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Login from './Login';
 
-const auth: any = { login: vi.fn(), loading: false, loginWithPasskey: vi.fn(), loginWithNostr: vi.fn(), isWebAuthnAvailable: false };
+const auth: any = { login: vi.fn(), loading: false, loginWithPasskey: vi.fn(), loginWithNostr: vi.fn(), isWebAuthnAvailable: false, checkSignerSession: async () => 'none' };
 vi.mock('../contexts/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('@cloistr/ui', () => ({
   // Mirrors the shared Header's contract: Sign In exists only when onSignIn is given.
   Header: ({ auth }: any) => (auth?.onSignIn ? <button onClick={auth.onSignIn}>Sign In</button> : null),
+  AuthProvider: ({ children }: any) => <>{children}</>,
+  useNostrAuth: () => ({ signer: null, disconnect: vi.fn() }),
   LoginModal: ({ isOpen, mode, onClose }: any) => (isOpen
     ? <div role="dialog" aria-label="Cloistr sign-in">mode:{mode}<button onClick={onClose}>Close dialog</button></div>
     : null),
