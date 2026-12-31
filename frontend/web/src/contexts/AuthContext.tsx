@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useLayoutEffect, useRef, ReactNode } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
-import { withSignerRetry, isRetryableSignerError, isSignedOut } from '@cloistr/ui';
+import { withSignerRetry, isRetryableSignerError, isSignedOut, onSignedOutElsewhere, retrySignOut, signedOutAt } from '@cloistr/ui';
 import { endSignerSession } from '../services/signerSession';
 import { accountName, isOtherAccount, setRequestAccount } from '../services/requestAccount';
 import { getServiceConfig } from '@cloistr/collab-common/config';
@@ -124,6 +124,9 @@ axios.defaults.baseURL = '/api/v1';
 // reaches vault.cloistr.xyz automatically on every request.
 axios.defaults.withCredentials = true;
 
+/** When Vault saved its session token (ms), to compare with signedOutAt(). */
+const TOKEN_SAVED_AT_KEY = 'vault_token_saved_at';
+
 /**
  * Build a fetch error with a code that classifySignerError (from @cloistr/ui)
  * recognises as retryable. The signer probe uses HTTP, not NIP-46, but the
@@ -219,6 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Another tab may have signed in again already; leave its session be.
         if (authorization && `Bearer ${localStorage.getItem('vault_token')}` === authorization) {
           localStorage.removeItem('vault_token');
+          localStorage.removeItem(TOKEN_SAVED_AT_KEY);
           localStorage.removeItem('vault_user');
           localStorage.removeItem('vault_session_mode');
         }
@@ -253,7 +257,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const storedToken = localStorage.getItem('vault_token');
       const storedUser = localStorage.getItem('vault_user');
 
-      if (storedToken && storedUser) {
+      // A sign-out in another Cloistr app since this session was saved ends
+      // it here too, even though Vault was closed at the time. A session
+      // saved by an older build has no time: it counts as saved now, once.
+      if (storedToken && !localStorage.getItem(TOKEN_SAVED_AT_KEY)) {
+        localStorage.setItem(TOKEN_SAVED_AT_KEY, String(Date.now()));
+      }
+      if (storedToken && signedOutAt() > Number(localStorage.getItem(TOKEN_SAVED_AT_KEY))) {
+        localStorage.removeItem('vault_token');
+        localStorage.removeItem('vault_user');
+        localStorage.removeItem('vault_session_mode');
+        localStorage.removeItem(TOKEN_SAVED_AT_KEY);
+        // End it on the server too, so the dropped token stops working there.
+        void axios
+          .post('/auth/logout', undefined, { headers: { Authorization: `Bearer ${storedToken}` } })
+          .catch(() => {});
+      } else if (storedToken && storedUser) {
         try {
           setToken(storedToken);
           setUser(JSON.parse(storedUser));
@@ -264,6 +283,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } catch (error) {
           console.error('Error parsing stored user data:', error);
           localStorage.removeItem('vault_token');
+          localStorage.removeItem(TOKEN_SAVED_AT_KEY);
           localStorage.removeItem('vault_user');
         }
       }
@@ -330,6 +350,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []); // empty deps: handler reads current state via ref
 
+  // When this page's session began: a sign-out stamped after it ends it.
+  // A Vault token counts from when it was saved (the stored time, if the
+  // stored token is this one), a signer session from when the probe found it.
+  const tokenSinceRef = useRef(0);
+  const signerSinceRef = useRef(0);
+  useEffect(() => {
+    if (!token) tokenSinceRef.current = 0;
+    else if (localStorage.getItem('vault_token') === token) tokenSinceRef.current = Number(localStorage.getItem(TOKEN_SAVED_AT_KEY) ?? 0);
+    else tokenSinceRef.current = Date.now();
+  }, [token]);
+
+  /**
+   * Signed out in another Cloistr app while this tab is open: sign out here
+   * too, so VaultContext locks the vault and wipes its key. The signer is not
+   * asked again; the app that signed out did that.
+   */
+  useEffect(() => {
+    if (!user) return;
+    const since = sessionMode === 'signer' ? signerSinceRef.current : tokenSinceRef.current;
+    const signOutHere = () => {
+      const endedToken = token;
+      setToken(null);
+      setUser(null);
+      setSessionMode(null);
+      setSignerProbeError(null);
+      if (!endedToken || localStorage.getItem('vault_token') === endedToken) {
+        localStorage.removeItem('vault_token');
+        localStorage.removeItem(TOKEN_SAVED_AT_KEY);
+        localStorage.removeItem('vault_user');
+        localStorage.removeItem('vault_session_mode');
+      }
+      delete axios.defaults.headers.common['Authorization'];
+      // End the token on the server too, so it stops working there.
+      if (endedToken) {
+        void axios
+          .post('/auth/logout', undefined, { headers: { Authorization: `Bearer ${endedToken}` } })
+          .catch(() => {});
+      }
+    };
+    return onSignedOutElsewhere(() => since, signOutHere);
+  }, [user, sessionMode, token]);
+
   /**
    * Probe signer.cloistr.xyz for a shared session using withSignerRetry.
    *
@@ -356,7 +418,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       unconfirmedSignOut = false;
     }
     if (unconfirmedSignOut) {
-      await endSignerSession(getServiceConfig().signerUrl);
+      // Not endSignerSession: that is a new sign-out, and would also end a
+      // sign-in made since with an extension or a signer link in another app.
+      await retrySignOut(getServiceConfig().signerUrl);
       localStorage.removeItem('vault_session_mode');
       return;
     }
@@ -432,6 +496,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
 
       if (signerUser !== null) {
+        signerSinceRef.current = Date.now();
         setUser(signerUser);
         setSessionMode('signer');
         localStorage.setItem('vault_session_mode', 'signer');
@@ -490,6 +555,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(newUser);
 
       localStorage.setItem('vault_token', newToken);
+      localStorage.setItem(TOKEN_SAVED_AT_KEY, String(Date.now()));
       localStorage.setItem('vault_user', JSON.stringify(newUser));
 
       axios.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
@@ -534,6 +600,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(newUser);
 
       localStorage.setItem('vault_token', newToken);
+      localStorage.setItem(TOKEN_SAVED_AT_KEY, String(Date.now()));
       localStorage.setItem('vault_user', JSON.stringify(newUser));
 
       axios.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
@@ -585,6 +652,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(newUser);
 
       localStorage.setItem('vault_token', newToken);
+      localStorage.setItem(TOKEN_SAVED_AT_KEY, String(Date.now()));
       localStorage.setItem('vault_user', JSON.stringify(newUser));
 
       axios.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
@@ -745,6 +813,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(newUser);
 
       localStorage.setItem('vault_token', newToken);
+      localStorage.setItem(TOKEN_SAVED_AT_KEY, String(Date.now()));
       localStorage.setItem('vault_user', JSON.stringify(newUser));
 
       axios.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
@@ -781,6 +850,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(newUser);
 
     localStorage.setItem('vault_token', newToken);
+    localStorage.setItem(TOKEN_SAVED_AT_KEY, String(Date.now()));
     localStorage.setItem('vault_user', JSON.stringify(newUser));
 
     axios.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
@@ -1000,6 +1070,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionMode(null);
     setSignerProbeError(null);
     localStorage.removeItem('vault_token');
+    localStorage.removeItem(TOKEN_SAVED_AT_KEY);
     localStorage.removeItem('vault_user');
     localStorage.removeItem('vault_session_mode');
     delete axios.defaults.headers.common['Authorization'];
@@ -1018,6 +1089,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionMode(null);
     setSignerProbeError(null);
     localStorage.removeItem('vault_token');
+    localStorage.removeItem(TOKEN_SAVED_AT_KEY);
     localStorage.removeItem('vault_user');
     localStorage.removeItem('vault_session_mode');
     delete axios.defaults.headers.common['Authorization'];

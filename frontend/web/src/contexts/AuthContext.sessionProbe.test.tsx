@@ -85,6 +85,20 @@ it.each([
   expect(fetchSpy.mock.calls.length).toBeGreaterThan(1); // retried
 }, 30_000);
 
+// A 429 that carries no CORS headers reaches the page as a network error.
+it('a network error from users/me retries, ends on Try again, and keeps the signer mode', async () => {
+  localStorage.setItem('vault_session_mode', 'signer');
+  let asked = 0;
+  signer({
+    '/api/v1/session': () => json(200, { authenticated: true, pubkey: PUBKEY }),
+    '/api/v1/users/me': () => { asked++; throw new TypeError('Failed to fetch'); },
+  });
+  const result = await settle();
+  expect(asked).toBe(3);
+  expect(result.current.signerProbeError).not.toBeNull();
+  expect(localStorage.getItem('vault_session_mode')).toBe('signer');
+}, 30_000);
+
 // The signer's edge answers 429 when it is busy. That says nothing about the
 // session, so it must never sign the person out.
 describe('a 429 from the signer is "busy", not "signed out"', () => {
