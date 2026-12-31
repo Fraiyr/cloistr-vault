@@ -117,11 +117,12 @@ export async function unlockWithPrf<T>(
 /**
  * Seals a starter vault at registration time, before any session exists.
  *
- * Returns the blob to hand to the register endpoint. The DEK is discarded —
+ * Returns the blob to hand to the register endpoint. The DEK is zeroed —
  * the user's first unlock re-derives it from the password.
  */
 export async function createInitialEnvelope<T>(vault: T, password: string): Promise<string> {
-  const { envelope } = await createEnvelope(vault, password);
+  const { envelope, dek } = await createEnvelope(vault, password);
+  dek.fill(0);
   return serializeEnvelope(envelope);
 }
 
