@@ -8,6 +8,7 @@ import React, { useState, useCallback } from 'react';
 import { X, Copy, RefreshCw, Check } from 'lucide-react';
 import { useCrypto } from '../contexts/CryptoContext';
 import { passwordStrength } from '../crypto/password-strength';
+import { copySecret } from '../clipboard';
 import toast from 'react-hot-toast';
 
 interface PasswordGeneratorProps {
@@ -75,7 +76,7 @@ export default function PasswordGenerator({ isOpen, onClose, onUse }: PasswordGe
   const handleCopy = async () => {
     if (!password) return;
     try {
-      await navigator.clipboard.writeText(password);
+      await copySecret(password, 'password', { info: (m) => toast(m) });
       setCopied(true);
       toast.success('Password copied');
       setTimeout(() => setCopied(false), 2000);

@@ -8,7 +8,6 @@ import React, { useMemo, useState } from 'react';
 import { Shield, AlertTriangle, AlertCircle, CheckCircle, X, Copy } from 'lucide-react';
 import { useVault, VaultEntry } from '../contexts/VaultContext';
 import { passwordStrength, findDuplicatePasswords } from '../crypto/password-strength';
-import toast from 'react-hot-toast';
 
 interface SecurityAuditProps {
   isOpen: boolean;
@@ -71,15 +70,6 @@ export default function SecurityAudit({ isOpen, onClose, onEditEntry }: Security
   const missingPassword = loginEntries.filter((e) => !e.fields.password);
 
   const overallScore = scored.length === 0 ? null : Math.round(scored.reduce((s, e) => s + e.score, 0) / scored.length);
-
-  const copyToClipboard = async (text: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.success(`${label} copied`);
-    } catch {
-      toast.error('Failed to copy');
-    }
-  };
 
   if (!isOpen) return null;
 

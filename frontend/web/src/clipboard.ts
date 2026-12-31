@@ -13,6 +13,15 @@
 
 export const CLEAR_AFTER_MS = 30_000;
 
+/**
+ * The only item fields that are not secret. Everything else is cleared, so a
+ * field added later is cleared too until someone lists it here. Custom fields
+ * are never looked up: people keep PINs and recovery codes in them, whatever
+ * they call them.
+ */
+const NOT_SECRET = new Set(['name', 'username', 'url']);
+export const isSecretField = (key: string): boolean => !NOT_SECRET.has(key);
+
 export interface ClipboardNotices {
   /** A plain notice, e.g. a toast. */
   info: (message: string) => void;

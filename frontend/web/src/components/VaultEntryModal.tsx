@@ -35,7 +35,7 @@ interface VaultEntryModalProps {
   draft?: VaultEntry | null;
 }
 
-const typeConfig: Record<EntryType, { icon: typeof Globe; fields: string[]; fieldLabels: Record<string, string> }> = {
+export const typeConfig: Record<EntryType, { icon: typeof Globe; fields: string[]; fieldLabels: Record<string, string> }> = {
   login: {
     icon: Globe,
     fields: ['url', 'username', 'password'],
