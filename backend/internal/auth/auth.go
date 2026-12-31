@@ -16,6 +16,7 @@ import (
 	"github.com/coldforge/vault/internal/recovery"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 )
 
 var (
@@ -540,6 +541,17 @@ func (a *AuthService) ValidateSession(token string) (*models.User, error) {
 // existing rows are touched). The returned user is suitable for setting in the
 // Gin context just like a session-validated user.
 func (a *AuthService) FindOrProvisionByNostrPubkey(pubkey string) (*models.User, error) {
+	user, err := a.findOrProvision(pubkey)
+	// A new account's first page load sends several requests at once. One of
+	// them creates the account; for the others it exists by now.
+	var dup *pq.Error
+	if errors.As(err, &dup) && dup.Code == "23505" { // unique_violation
+		return a.findOrProvision(pubkey)
+	}
+	return user, err
+}
+
+func (a *AuthService) findOrProvision(pubkey string) (*models.User, error) {
 	// --- 1. Look up existing user ---
 	var user models.User
 	query := `
