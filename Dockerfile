@@ -9,23 +9,26 @@ WORKDIR /src/frontend/web
 # Vite follows the symlink to its real path, so the package needs its own
 # node_modules for its imports.
 COPY packages/vault-crypto/ /src/packages/vault-crypto/
-RUN cd /src/packages/vault-crypto && npm ci --no-audit --no-fund
+COPY frontend/web/ ./
 
-# Install dependencies from lockfile first for layer caching
-COPY frontend/web/package.json frontend/web/package-lock.json frontend/web/.npmrc ./
 # --legacy-peer-deps: nostr-tools (via @cloistr/auth) declares peerOptional
 # typescript>=5, but this CRA app pins typescript 4.9.5 (react-scripts). The
 # peer is optional, so ignore the conflict rather than break the CRA toolchain.
-RUN npm ci --legacy-peer-deps
-
+#
 # Build the production bundle. Vite emits external JS files by default, which
 # is what the strict default-src 'self' CSP requires.
-COPY frontend/web/ ./
 # Vite build. CI=false and INLINE_RUNTIME_CHUNK were Create React App
 # settings (suppressing CRA's treat-warnings-as-errors and its runtime
 # chunk inlining). Neither means anything to Vite, so they are dropped
 # rather than left as cargo cult.
-RUN npm run build
+#
+# One RUN on purpose: the CI builder (kaniko) stores a copy of what every RUN
+# leaves behind, also in stages that are thrown away. So install, build and delete
+# the packages in the same RUN.
+RUN (cd /src/packages/vault-crypto && npm ci --no-audit --no-fund) && \
+    npm ci --legacy-peer-deps && \
+    npm run build && \
+    rm -rf ~/.npm node_modules /src/packages/vault-crypto/node_modules
 
 # Build stage
 FROM golang:1.27-alpine AS builder
