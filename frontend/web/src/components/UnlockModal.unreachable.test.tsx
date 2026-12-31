@@ -39,6 +39,14 @@ it('says the server could not be reached, not that the password is wrong', async
   expect(screen.queryByText('Invalid master password')).toBeNull();
 }, 30000);
 
+it.each([503, 500, 429])('a server that answers %i has not checked the password either', async (status) => {
+  mockedAxios.get.mockRejectedValue(Object.assign(new Error('failed'), { isAxiosError: true, code: 'ERR_BAD_RESPONSE', response: { status, data: {} } }));
+  await submit(PASSWORD);
+  expect(await screen.findByText(/could not reach vault/i, {}, { timeout: 15000 })).toBeTruthy();
+  expect(screen.queryByText('Invalid master password')).toBeNull();
+  expect(screen.getByPlaceholderText('Enter your master password')).toHaveValue(PASSWORD); // still typed
+}, 30000);
+
 it('still says a wrong password is wrong', async () => {
   const blob = await vaultCrypto.createInitialEnvelope({ entries: [], folders: [] }, PASSWORD);
   mockedAxios.get.mockResolvedValue({ data: { encrypted_data: blob, version: 1 } });

@@ -428,8 +428,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       return 'ok';
     } catch (error: any) {
       console.error('Unlock error:', error);
-      // No answer from the server: the password was never checked.
-      if (!error?.response && (error?.code === 'ERR_NETWORK' || error?.code === 'ECONNABORTED' || error?.code === 'ETIMEDOUT')) {
+      // No answer from the server, or it could not answer now (5xx, 429): the
+      // password was never checked.
+      const status = error?.response?.status;
+      const noAnswer = !error?.response && ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT'].includes(error?.code);
+      if (noAnswer || status >= 500 || status === 429) {
         toast.error(UNLOCK_UNREACHABLE_MESSAGE);
         return 'unreachable';
       }
