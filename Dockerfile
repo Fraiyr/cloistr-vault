@@ -36,12 +36,6 @@ WORKDIR /app
 # Install git (needed for some Go modules)
 RUN apk add --no-cache git
 
-# Copy go mod and sum files
-COPY backend/go.mod backend/go.sum ./
-
-# Download dependencies
-RUN go mod download
-
 # Copy source code
 COPY backend/ ./
 
@@ -53,8 +47,14 @@ ARG CI_COMMIT_REF_NAME
 ARG CI_PIPELINE_ID
 
 # Build the application
-RUN LDF=$(go run git.aegis-hq.xyz/coldforge/cloistr-common/buildinfo/ldflags -require) && \
-    CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -ldflags "-w -s $LDF" -o main ./cmd/server
+# The CI builder (kaniko) stores what every RUN leaves behind, also in stages
+# that are thrown away. So the Go build cache and the downloaded modules are
+# deleted in the same RUN.
+RUN export GOCACHE=/tmp/go-build && \
+    go mod download && \
+    LDF=$(go run git.aegis-hq.xyz/coldforge/cloistr-common/buildinfo/ldflags -require) && \
+    CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -ldflags "-w -s $LDF" -o main ./cmd/server && \
+    rm -rf "$GOCACHE" "$(go env GOMODCACHE)"
 
 # Final stage
 FROM alpine:latest
