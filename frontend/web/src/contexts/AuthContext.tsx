@@ -669,7 +669,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         expiresAt: response.data.expires_at,
       };
     } catch (error: any) {
-      const message = error.response?.data?.error || 'Failed to get Lightning challenge';
+      const message = error.response?.data?.message || 'Failed to get Lightning challenge';
       toast.error(message);
       throw error;
     } finally {
@@ -700,7 +700,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       toast.success('Successfully logged in with Lightning!');
     } catch (error: any) {
-      const message = error.response?.data?.error || 'Lightning login failed';
+      const message = error.response?.data?.message || 'Lightning login failed';
       toast.error(message);
       throw error;
     } finally {
@@ -739,7 +739,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       toast.success('Account created successfully with Nostr! Please log in.');
     } catch (error: any) {
-      const message = error.response?.data?.error || 'Nostr registration failed';
+      const message = error.response?.data?.message || 'Nostr registration failed';
       toast.error(message);
       throw error;
     } finally {
@@ -861,7 +861,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       toast.success('Successfully logged in with passkey!');
     } catch (error: any) {
-      const message = error.response?.data?.error || error.message || 'Passkey login failed';
+      const message = error.response?.data?.message || error.message || 'Passkey login failed';
       toast.error(message);
       throw error;
     } finally {
@@ -934,7 +934,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Step 3: Send credential to server
       await finishDiscoverableLogin(sessionId, credential);
     } catch (error: any) {
-      const message = error.response?.data?.error || error.message || 'Passkey login failed';
+      const message = error.response?.data?.message || error.message || 'Passkey login failed';
       toast.error(message);
       throw error;
     } finally {
@@ -983,7 +983,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Before the user picks a passkey, a failure (say, the rate limit on
       // the challenge request) is not theirs to hear about; after, it is.
       if (picked) {
-        toast.error(error?.response?.data?.error || error?.message || 'Passkey login failed');
+        toast.error(error?.response?.data?.message || error?.message || 'Passkey login failed');
       }
       return 'failed';
     }
@@ -1057,7 +1057,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return finishResponse.data.credential;
     } catch (error: any) {
-      const message = error.response?.data?.error || error.message || 'Failed to register passkey';
+      const message = error.response?.data?.message || error.message || 'Failed to register passkey';
       toast.error(message);
       throw error;
     }
@@ -1068,7 +1068,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const response = await axios.get('/user/webauthn/credentials');
       return response.data.credentials || [];
     } catch (error: any) {
-      const message = error.response?.data?.error || 'Failed to list passkeys';
+      const message = error.response?.data?.message || 'Failed to list passkeys';
       toast.error(message);
       throw error;
     }
@@ -1079,7 +1079,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await axios.delete(`/user/webauthn/credentials/${encodeURIComponent(credentialId)}`, withProof(proof));
       toast.success('Passkey removed successfully');
     } catch (error: any) {
-      const message = error.response?.data?.error || 'Failed to remove passkey';
+      const message = error.response?.data?.message || 'Failed to remove passkey';
       toast.error(message);
       throw error;
     }
@@ -1090,7 +1090,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await axios.put(`/user/webauthn/credentials/${encodeURIComponent(credentialId)}`, { name });
       toast.success('Passkey renamed successfully');
     } catch (error: any) {
-      const message = error.response?.data?.error || 'Failed to rename passkey';
+      const message = error.response?.data?.message || 'Failed to rename passkey';
       toast.error(message);
       throw error;
     }
