@@ -78,6 +78,9 @@ function StrengthBadge({ password }: { password?: string }) {
   );
 }
 
+/** A stored field's key as words: cardNumber is "card Number". */
+const fieldLabel = (key: string) => key.replace(/([A-Z])/g, ' $1').trim();
+
 export default function Dashboard() {
   const { vaultData, isLocked, saving, addEntry, updateEntry, deleteEntry, toggleFavorite, restoredDraft, clearRestoredDraft } = useVault();
   const [selectedEntry, setSelectedEntry] = useState<VaultEntry | null>(null);
@@ -402,6 +405,7 @@ export default function Dashboard() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-cloistr-text-muted" />
             <input
               type="text"
+              aria-label="Search vault"
               placeholder="Search vault..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -616,13 +620,14 @@ export default function Dashboard() {
                     .filter(([key]) => !(selectedEntry.type === 'totp' && key === 'secret'))
                     .map(([key, value]) => (
                     <div key={key} className="space-y-1">
-                      <label className="text-sm font-medium capitalize">
-                        {key.replace(/([A-Z])/g, ' $1').trim()}
+                      <label htmlFor={`detail-${key}`} className="text-sm font-medium capitalize">
+                        {fieldLabel(key)}
                       </label>
                       <div className="flex items-center space-x-2">
                         {key.toLowerCase().includes('password') || key.toLowerCase() === 'cvv' ? (
                           <div className="flex-1 relative">
                             <input
+                              id={`detail-${key}`}
                               type={showPasswords[selectedEntry.id] ? 'text' : 'password'}
                               value={value}
                               readOnly
@@ -631,6 +636,7 @@ export default function Dashboard() {
                             <div className="absolute inset-y-0 right-0 flex items-center space-x-1 pr-2">
                               <button
                                 onClick={() => togglePasswordVisibility(selectedEntry.id)}
+                                aria-label={`${showPasswords[selectedEntry.id] ? 'Hide' : 'Show'} ${fieldLabel(key)}`}
                                 className="p-1 text-cloistr-text-muted hover:text-cloistr-text"
                                 style={{ minHeight: '32px', minWidth: '32px' }}
                               >
@@ -638,6 +644,7 @@ export default function Dashboard() {
                               </button>
                               <button
                                 onClick={() => copyToClipboard(value, key)}
+                                aria-label={`Copy ${fieldLabel(key)}`}
                                 className="p-1 text-cloistr-text-muted hover:text-cloistr-text"
                                 style={{ minHeight: '32px', minWidth: '32px' }}
                               >
@@ -648,6 +655,7 @@ export default function Dashboard() {
                         ) : (
                           <div className="flex-1 relative">
                             <input
+                              id={`detail-${key}`}
                               type="text"
                               value={value}
                               readOnly
@@ -656,6 +664,7 @@ export default function Dashboard() {
                             <div className="absolute inset-y-0 right-0 flex items-center space-x-1 pr-2">
                               <button
                                 onClick={() => copyToClipboard(value, key)}
+                                aria-label={`Copy ${fieldLabel(key)}`}
                                 className="p-1 text-cloistr-text-muted hover:text-cloistr-text"
                                 style={{ minHeight: '32px', minWidth: '32px' }}
                               >
@@ -663,6 +672,7 @@ export default function Dashboard() {
                               </button>
                               {key.toLowerCase() === 'url' && value && (
                                 <button
+                                  aria-label="Open the website in a new tab"
                                   onClick={() => window.open(value.startsWith('http') ? value : `https://${value}`, '_blank')}
                                   className="p-1 text-cloistr-text-muted hover:text-cloistr-text"
                                   style={{ minHeight: '32px', minWidth: '32px' }}
@@ -699,11 +709,12 @@ export default function Dashboard() {
                       <p className="text-xs font-medium text-cloistr-text-muted uppercase tracking-wide">Custom Fields</p>
                       {selectedEntry.custom_fields.map((cf, i) => (
                         <div key={i} className="space-y-1">
-                          <label className="text-sm font-medium">{cf.label}</label>
+                          <label htmlFor={`detail-custom-${i}`} className="text-sm font-medium">{cf.label}</label>
                           <div className="flex items-center gap-2">
-                            <input type="text" value={cf.value} readOnly className="input flex-1 pr-10" />
+                            <input id={`detail-custom-${i}`} type="text" value={cf.value} readOnly className="input flex-1 pr-10" />
                             <button
                               onClick={() => copyToClipboard(cf.value, cf.label)}
+                              aria-label={`Copy ${cf.label}`}
                               className="p-1 text-cloistr-text-muted hover:text-cloistr-text"
                               style={{ minHeight: '32px', minWidth: '32px' }}
                             >
@@ -745,8 +756,8 @@ export default function Dashboard() {
                   {/* Notes */}
                   {selectedEntry.notes && (
                     <div className="space-y-2">
-                      <label className="text-sm font-medium">Notes</label>
-                      <textarea value={selectedEntry.notes} readOnly className="input w-full h-20 resize-none" />
+                      <label htmlFor="detail-notes" className="text-sm font-medium">Notes</label>
+                      <textarea id="detail-notes" value={selectedEntry.notes} readOnly className="input w-full h-20 resize-none" />
                     </div>
                   )}
 
