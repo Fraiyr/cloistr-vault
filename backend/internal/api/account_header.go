@@ -43,6 +43,6 @@ func checkAccount(c *gin.Context, user *models.User, byCookie bool) bool {
 	if strings.EqualFold(name, user.ID.String()) || (user.NostrPubkey != "" && strings.EqualFold(name, user.NostrPubkey)) {
 		return true
 	}
-	errors.Conflict(codeAccountMismatch, "Someone else signed in here").Abort(c)
+	errors.Conflict(codeAccountMismatch, "Another account is signed in here").Abort(c)
 	return false
 }

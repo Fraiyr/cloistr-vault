@@ -99,6 +99,27 @@ it('a network error from users/me retries, ends on Try again, and keeps the sign
   expect(localStorage.getItem('vault_session_mode')).toBe('signer');
 }, 30_000);
 
+// A signer that takes the request and never answers kept Vault on a spinner
+// for minutes. One limit, no retries after it, and nobody is signed out.
+it.each([
+  ['the session check', { '/api/v1/session': () => new Promise<Response>(() => {}) }],
+  ['the body of users/me', {
+    '/api/v1/session': () => json(200, { authenticated: true, pubkey: PUBKEY }),
+    '/api/v1/users/me': () => ({ ok: true, status: 200, headers: new Headers(), json: () => new Promise(() => {}) }) as unknown as Response,
+  }],
+])('a signer that never finishes %s ends on Try again after 10 s', async (_name, answers) => {
+  localStorage.setItem('vault_session_mode', 'signer');
+  const fetchSpy = signer(answers as Record<string, () => Response>);
+  const started = Date.now();
+  const result = await settle();
+  expect(Date.now() - started).toBeGreaterThan(9_000);
+  expect(Date.now() - started).toBeLessThan(15_000);
+  expect(fetchSpy.mock.calls.length).toBe(Object.keys(answers).length); // not asked again
+  expect(result.current.signerProbeError).not.toBeNull();
+  expect(result.current.user).toBeNull();
+  expect(localStorage.getItem('vault_session_mode')).toBe('signer');
+}, 30_000);
+
 // The signer's edge answers 429 when it is busy. That says nothing about the
 // session, so it must never sign the person out.
 describe('a 429 from the signer is "busy", not "signed out"', () => {

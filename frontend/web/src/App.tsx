@@ -111,7 +111,7 @@ function LoginPage() {
         sessionEnded && (
           <>
             <p className="font-medium">
-              {sessionEnded.otherAccount ? 'Someone else signed in here' : 'You were signed out'}
+              {sessionEnded.otherAccount ? 'Another account is signed in here' : 'You were signed out'}
             </p>
             <p>Sign in again to go back to where you were.</p>
             {draftHeld && (

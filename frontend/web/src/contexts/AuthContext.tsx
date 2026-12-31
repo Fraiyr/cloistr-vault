@@ -145,6 +145,9 @@ function makeRetryableError(cause: unknown): Error & { code: string } {
 /** The longest Vault keeps a person on the spinner because the signer is busy. */
 const MAX_BUSY_WAIT_MS = 10_000;
 
+/** How long the signer may take over one answer before Vault offers "Try again". */
+const SIGNER_ANSWER_LIMIT_MS = 10_000;
+
 /**
  * How long a 429 asks us to wait, in ms: Retry-After in seconds or as a date.
  * 0 when it does not say. Browsers hide the header from other sites unless the
@@ -426,18 +429,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     // Set by a 429: the earliest time the signer wants to be asked again.
     let notBefore = 0;
-    // Set when that is too far off to wait for: stop asking, show "Try again".
-    let busyTooLong = false;
+    // Set when that is too far off to wait for, or the signer took a request and
+    // never answered it: stop asking, show "Try again".
+    let stopAsking = false;
     try {
       const signerUser = await withSignerRetry<User | null>(
         async () => {
           const wait = notBefore - Date.now();
           if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
           const signerUrl = getServiceConfig().signerUrl;
-          const ask = async (path: string): Promise<Response> => {
+          const answer = async (path: string, signal: AbortSignal): Promise<{ ok: boolean; body: any }> => {
             let resp: Response;
             try {
-              resp = await fetch(`${signerUrl}${path}`, { credentials: 'include' });
+              resp = await fetch(`${signerUrl}${path}`, { credentials: 'include', signal });
             } catch (fetchErr) {
               // Network-level failure: socket closed, DNS failed, offline.
               // Promote to a retryable error so withSignerRetry will back off
@@ -450,7 +454,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               const wait = retryAfterMs(resp);
               notBefore = Date.now() + wait;
               if (wait > MAX_BUSY_WAIT_MS) {
-                busyTooLong = true;
+                stopAsking = true;
                 // No retryable code: withSignerRetry must stop here.
                 throw new Error('signer answered 429');
               }
@@ -460,7 +464,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (resp.status === 429 || resp.status >= 500) {
               throw makeRetryableError(new Error(`signer answered ${resp.status}`));
             }
-            return resp;
+            return { ok: resp.ok, body: resp.ok ? await resp.json().catch(() => null) : null };
+          };
+          // The limit covers the body too: a signer can hang halfway.
+          const ask = async (path: string): Promise<{ ok: boolean; body: any }> => {
+            const abort = new AbortController();
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const limit = new Promise<never>((_, reject) => {
+              timer = setTimeout(() => {
+                stopAsking = true;
+                // No retryable code: the person has waited long enough.
+                reject(new Error('signer did not answer in time'));
+                abort.abort();
+              }, SIGNER_ANSWER_LIMIT_MS);
+            });
+            try {
+              return await Promise.race([answer(path, abort.signal), limit]);
+            } finally {
+              clearTimeout(timer);
+            }
           };
 
           // VAULT-03: /api/v1/session answers 200 whether or not anyone is
@@ -468,14 +490,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // with a session does Vault ask users/me for the name and address.
           // A signer without the route answers 4xx: ask users/me as before.
           const state = await ask('/api/v1/session');
-          if (state.ok) {
-            const body = await state.json().catch(() => null);
-            if (body?.authenticated === false) return null;
-          }
+          if (state.body?.authenticated === false) return null;
 
           const resp = await ask('/api/v1/users/me');
           if (resp.ok) {
-            const data = await resp.json();
+            const data = resp.body;
             if (data?.pubkey) {
               return {
                 pubkey: data.pubkey,
@@ -510,11 +529,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // withSignerRetry rethrows after all attempts are exhausted.
       // The error carries code='CONNECTION_FAILED', so isRetryableSignerError
       // is true — this was a transient failure, NOT a session invalidation.
-      if (busyTooLong || isRetryableSignerError(err)) {
+      if (stopAsking || isRetryableSignerError(err)) {
         // Keep vault_session_mode if it was set: we believe the user still has
         // a valid signer session, we just couldn't reach it. Clearing the flag
         // here would send them to the login page — exactly the bug we are fixing.
-        setSignerProbeError(busyTooLong ? makeRetryableError(err) : err);
+        setSignerProbeError(stopAsking ? makeRetryableError(err) : err);
       } else {
         // Unexpected terminal error during the probe. Treat as no-session.
         localStorage.removeItem('vault_session_mode');
