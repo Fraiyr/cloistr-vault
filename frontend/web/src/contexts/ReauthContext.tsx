@@ -97,6 +97,7 @@ function ReauthDialog({ email, action, onDone }: {
       // signature and must not be left behind in the browser.
       <NostrAuthProvider storage={null} autoRestore={false}>
         <SignerConfirm
+          action={action}
           onSigner={(signer) => attempt(() => proveWithNostr(signer, action))}
           onClose={closeSigner}
         />
@@ -174,7 +175,7 @@ function ReauthDialog({ email, action, onDone }: {
 }
 
 /** The shared Cloistr sign-in, used only to get one event signed. */
-function SignerConfirm({ onSigner, onClose }: { onSigner: (s: EventSigner) => Promise<void>; onClose: () => void }) {
+function SignerConfirm({ action, onSigner, onClose }: { action: ReauthAction; onSigner: (s: EventSigner) => Promise<void>; onClose: () => void }) {
   const { signer, disconnect } = useNostrAuth();
   const [closing, setClosing] = useState(false);
   const used = useRef(false);
@@ -203,5 +204,20 @@ function SignerConfirm({ onSigner, onClose }: { onSigner: (s: EventSigner) => Pr
       </div>
     );
   }
-  return <LoginModal isOpen onClose={() => setClosing(true)} signerUrl={getServiceConfig().signerUrl} />;
+  return (
+    <>
+      {/* The shared window is worded for signing in and offers a new account,
+          so say above it what it is for here. */}
+      <p
+        role="status"
+        className="fixed top-4 inset-x-4 mx-auto w-fit max-w-md bg-cloistr-bg-elevated text-cloistr-text border border-cloistr-border rounded-lg shadow-xl px-4 py-2 text-sm font-medium text-center"
+        style={{ zIndex: 'calc(var(--cloistr-z-modal, 200) + 1)', pointerEvents: 'none' }}
+      >
+        {action === 'delete_account'
+          ? 'Sign in once more to confirm the deletion'
+          : "Sign in once more to confirm it's you"}
+      </p>
+      <LoginModal isOpen onClose={() => setClosing(true)} signerUrl={getServiceConfig().signerUrl} />
+    </>
+  );
 }

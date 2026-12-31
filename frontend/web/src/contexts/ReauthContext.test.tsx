@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import axios from 'axios';
 import { ReauthProvider, useConfirmIdentity } from './ReauthContext';
 import { deriveAuthKey } from '../crypto/vault';
+import type { ReauthAction } from '../services/reauth';
 
 let user: any;
 vi.mock('./AuthContext', () => ({ useAuth: () => ({ user }) }));
@@ -39,13 +40,14 @@ function Page() {
   const [result, setResult] = useState('none');
   return (
     <>
-      <button onClick={async () => setResult(String(await confirm('add_passkey')))}>go</button>
+      <button onClick={async () => setResult(String(await confirm(action)))}>go</button>
       <p>result: {result}</p>
     </>
   );
 }
 
 let methods: string[];
+let action: ReauthAction;
 let reauth: (body: any) => any;
 const refuse = (status: number, code: string) =>
   Promise.reject({ response: { status, data: { code, message: code } } });
@@ -54,6 +56,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   user = { id: 'a', email: 'A@Example.invalid' };
   methods = ['email'];
+  action = 'add_passkey';
   reauth = () => ({ proof: 'proof-1' });
   vi.spyOn(axios, 'get').mockImplementation(async () => ({ data: { methods } }));
   vi.spyOn(axios, 'post').mockImplementation(async (url: string, body: any) => {
@@ -108,6 +111,19 @@ it('Cloistr sign-in: signs the tagged challenge, keeps nothing, disconnects', as
   expect(bodies()[0].action).toBe('add_passkey');
   expect(providerProps).toHaveBeenCalledWith(expect.objectContaining({ storage: null, autoRestore: false }));
   await waitFor(() => expect(disconnect).toHaveBeenCalledTimes(1));
+});
+
+it.each([
+  ['delete_account', 'Sign in once more to confirm the deletion'],
+  ['add_passkey', "Sign in once more to confirm it's you"],
+] as const)('Cloistr sign-in for %s says what it is for', async (next, words) => {
+  methods = ['nostr'];
+  action = next;
+  open();
+  fireEvent.click(await screen.findByText('Use your Cloistr sign-in'));
+  expect(screen.getByText(words)).toBeTruthy();
+  fireEvent.click(screen.getByText('cancel sign-in'));
+  expect(screen.queryByText(words)).toBeNull();
 });
 
 it('Cloistr sign-in: cancelling it goes back to the choices', async () => {

@@ -6,7 +6,7 @@ import { endSignerSession } from '../services/signerSession';
 import { accountName, isOtherAccount, setRequestAccount } from '../services/requestAccount';
 import { getServiceConfig } from '@cloistr/collab-common/config';
 import { deriveAuthKey, normalizeEmail } from '../crypto/vault';
-import { ORIGIN_EVENT_TAG, withProof } from '../services/reauth';
+import { EventSigner, ORIGIN_EVENT_TAG, withProof } from '../services/reauth';
 
 /** Shown when a request never got an answer, so it is not mistaken for a refusal. */
 const UNREACHABLE_MESSAGE = 'Could not reach Vault. Check your connection and try again.';
@@ -72,12 +72,15 @@ interface WebAuthnCredential {
 /** How a passkey autofill request ended. */
 export type PasskeyAutofillOutcome = 'signed-in' | 'aborted' | 'unsupported' | 'failed';
 
+type SignerProbeOutcome = 'signed-in' | 'none' | 'unreachable';
+
 interface AuthContextType {
   user: User | null;
   token: string | null;
   login: (email: string, password: string) => Promise<void>;
   /** Signs in with a NIP-07 browser extension (window.nostr). */
-  loginWithNostr: () => Promise<void>;
+  /** With the browser's extension, or with a signer the caller has connected. */
+  loginWithNostr: (connected?: EventSigner, signal?: AbortSignal) => Promise<void>;
   getLightningChallenge: (lightningAddress: string) => Promise<LightningChallenge>;
   loginWithLightning: (k1: string, signature: string, linkingKey: string) => Promise<void>;
   register: (email: string, password: string, vaultData: string) => Promise<void>;
@@ -108,6 +111,12 @@ interface AuthContextType {
   signerProbeError: unknown | null;
   /** Re-runs the signer probe. Call from a recovery screen, not silently. */
   retrySignerProbe: () => Promise<void>;
+  /**
+   * Asks the signer once more whether someone is signed in, and signs them in
+   * here if so. For the sign-in page: a signer that does not answer is only
+   * reported, not recorded as signerProbeError.
+   */
+  checkSignerSession: (signal: AbortSignal) => Promise<SignerProbeOutcome>;
   /**
    * Set when the server ended the vault session, as opposed to the user logging
    * out. Holds the page to return to; kept after signing in again so the login
@@ -144,6 +153,9 @@ function makeRetryableError(cause: unknown): Error & { code: string } {
 
 /** The longest Vault keeps a person on the spinner because the signer is busy. */
 const MAX_BUSY_WAIT_MS = 10_000;
+
+/** How long the signer may take over one answer before Vault offers "Try again". */
+const SIGNER_ANSWER_LIMIT_MS = 10_000;
 
 /**
  * How long a 429 asks us to wait, in ms: Retry-After in seconds or as a date.
@@ -402,8 +414,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    *
    * This function is exported as retrySignerProbe so the recovery screen can
    * call it when the user clicks "Try again".
+   *
+   * With a signal it runs for the sign-in page (checkSignerSession): once
+   * aborted it changes nothing, and a failure is returned, not recorded.
    */
-  const doSignerProbe = async (): Promise<void> => {
+  const doSignerProbe = async (signal?: AbortSignal): Promise<SignerProbeOutcome> => {
     setSignerProbeError(null);
     // A sign-out in this browser that the signer never confirmed (it did not
     // answer) leaves the shared marker. Its session may still be alive: finish
@@ -422,22 +437,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // sign-in made since with an extension or a signer link in another app.
       await retrySignOut(getServiceConfig().signerUrl);
       localStorage.removeItem('vault_session_mode');
-      return;
+      return 'none';
     }
     // Set by a 429: the earliest time the signer wants to be asked again.
     let notBefore = 0;
-    // Set when that is too far off to wait for: stop asking, show "Try again".
-    let busyTooLong = false;
+    // Set when that is too far off to wait for, or the signer took a request and
+    // never answered it: stop asking, show "Try again".
+    let stopAsking = false;
     try {
       const signerUser = await withSignerRetry<User | null>(
         async () => {
           const wait = notBefore - Date.now();
           if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
           const signerUrl = getServiceConfig().signerUrl;
-          const ask = async (path: string): Promise<Response> => {
+          const answer = async (path: string, signal: AbortSignal): Promise<{ ok: boolean; body: any }> => {
             let resp: Response;
             try {
-              resp = await fetch(`${signerUrl}${path}`, { credentials: 'include' });
+              resp = await fetch(`${signerUrl}${path}`, { credentials: 'include', signal });
             } catch (fetchErr) {
               // Network-level failure: socket closed, DNS failed, offline.
               // Promote to a retryable error so withSignerRetry will back off
@@ -450,7 +466,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               const wait = retryAfterMs(resp);
               notBefore = Date.now() + wait;
               if (wait > MAX_BUSY_WAIT_MS) {
-                busyTooLong = true;
+                stopAsking = true;
                 // No retryable code: withSignerRetry must stop here.
                 throw new Error('signer answered 429');
               }
@@ -460,7 +476,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (resp.status === 429 || resp.status >= 500) {
               throw makeRetryableError(new Error(`signer answered ${resp.status}`));
             }
-            return resp;
+            return { ok: resp.ok, body: resp.ok ? await resp.json().catch(() => null) : null };
+          };
+          // The limit covers the body too: a signer can hang halfway.
+          const ask = async (path: string): Promise<{ ok: boolean; body: any }> => {
+            const abort = new AbortController();
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const limit = new Promise<never>((_, reject) => {
+              timer = setTimeout(() => {
+                stopAsking = true;
+                // No retryable code: the person has waited long enough.
+                reject(new Error('signer did not answer in time'));
+                abort.abort();
+              }, SIGNER_ANSWER_LIMIT_MS);
+            });
+            try {
+              return await Promise.race([answer(path, abort.signal), limit]);
+            } finally {
+              clearTimeout(timer);
+            }
           };
 
           // VAULT-03: /api/v1/session answers 200 whether or not anyone is
@@ -468,14 +502,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // with a session does Vault ask users/me for the name and address.
           // A signer without the route answers 4xx: ask users/me as before.
           const state = await ask('/api/v1/session');
-          if (state.ok) {
-            const body = await state.json().catch(() => null);
-            if (body?.authenticated === false) return null;
-          }
+          if (state.body?.authenticated === false) return null;
 
           const resp = await ask('/api/v1/users/me');
           if (resp.ok) {
-            const data = await resp.json();
+            const data = resp.body;
             if (data?.pubkey) {
               return {
                 pubkey: data.pubkey,
@@ -495,31 +526,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         { attempts: 3, baseDelayMs: 300, maxDelayMs: 4000 },
       );
 
+      if (signal?.aborted) return 'none';
       if (signerUser !== null) {
         signerSinceRef.current = Date.now();
         setUser(signerUser);
         setSessionMode('signer');
         localStorage.setItem('vault_session_mode', 'signer');
+        return 'signed-in';
       } else {
         // Genuine no-session from the server. Clearing this flag is correct:
         // the user is not signed in via the signer.
         localStorage.removeItem('vault_session_mode');
         // signerProbeError stays null — the user should see the login page.
+        return 'none';
       }
     } catch (err) {
+      console.debug('Signer probe failed:', err);
+      if (signal) return 'unreachable';
       // withSignerRetry rethrows after all attempts are exhausted.
       // The error carries code='CONNECTION_FAILED', so isRetryableSignerError
       // is true — this was a transient failure, NOT a session invalidation.
-      if (busyTooLong || isRetryableSignerError(err)) {
+      if (stopAsking || isRetryableSignerError(err)) {
         // Keep vault_session_mode if it was set: we believe the user still has
         // a valid signer session, we just couldn't reach it. Clearing the flag
         // here would send them to the login page — exactly the bug we are fixing.
-        setSignerProbeError(busyTooLong ? makeRetryableError(err) : err);
+        setSignerProbeError(stopAsking ? makeRetryableError(err) : err);
       } else {
         // Unexpected terminal error during the probe. Treat as no-session.
         localStorage.removeItem('vault_session_mode');
       }
-      console.debug('Signer probe failed:', err);
+      return 'unreachable';
     }
   };
 
@@ -570,10 +606,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const loginWithNostr = async () => {
+  const loginWithNostr = async (connected?: EventSigner, signal?: AbortSignal) => {
     try {
-      setLoading(true);
-      const nostr = (window as any).nostr;
+      // The spinner replaces the sign-in page, and with it the caller that
+      // holds a connected signer; that caller shows its own wait.
+      if (!connected) setLoading(true);
+      const nostr = connected ?? (window as any).nostr;
       if (!nostr?.getPublicKey || !nostr?.signEvent) {
         throw new Error('No Nostr browser extension found. Install one (for example nos2x or Alby), or sign in through the Cloistr signer.');
       }
@@ -584,15 +622,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { data } = await axios.post('/auth/nostr/challenge', { public_key: pubkey });
       const signed = await nostr.signEvent({
         kind: 22242,
+        ...(connected && { pubkey }),
         created_at: Math.floor(Date.now() / 1000),
         tags: [['challenge', data.challenge], [ORIGIN_EVENT_TAG, window.location.origin]],
         content: '',
       });
+      if (signal?.aborted) throw new Error('cancelled');
       const response = await axios.post('/auth/login', {
         method: 'nostr',
         nostr_pubkey: pubkey,
         signed_event: JSON.stringify(signed),
       });
+      if (signal?.aborted) throw new Error('cancelled');
 
       const { token: newToken, user: newUser } = response.data;
 
@@ -608,7 +649,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       toast.success('Successfully logged in with Nostr!');
     } catch (error: any) {
       const message = error.response?.data?.message || error.response?.data?.error || error.message || 'Nostr login failed';
-      toast.error(message);
+      if (!signal?.aborted) toast.error(message);
       throw error;
     } finally {
       setLoading(false);
@@ -725,7 +766,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       toast.success('NIP-05 address verified successfully!');
     } catch (error: any) {
-      const message = error.response?.data?.error || 'NIP-05 verification failed';
+      const message = error.response?.data?.message || 'NIP-05 verification failed';
       toast.error(message);
       throw error;
     }
@@ -736,7 +777,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const response = await axios.get(`/nip05/lookup?address=${encodeURIComponent(nip05Address)}`);
       return response.data;
     } catch (error: any) {
-      const message = error.response?.data?.error || 'NIP-05 lookup failed';
+      const message = error.response?.data?.message || 'NIP-05 lookup failed';
       toast.error(message);
       throw error;
     }
@@ -1129,6 +1170,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessionMode,
     signerProbeError,
     retrySignerProbe,
+    checkSignerSession: doSignerProbe,
     sessionEnded,
   };
 

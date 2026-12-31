@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { Header } from '@cloistr/ui';
 import { useAuth } from '../contexts/AuthContext';
+import CloistrSignIn from './CloistrSignIn';
 import { Mail, Key, Fingerprint } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -28,6 +29,7 @@ const PASSKEY_AUTOFILL_RENEW_MS = 4 * 60 * 1000;
 export default function Login({ notice }: { notice?: React.ReactNode }) {
   const { login, loginWithNostr, getLightningChallenge, loginWithLightning, loginWithWebAuthn, loginWithWebAuthnDiscoverable, startPasskeyAutofill, isWebAuthnAvailable, loading } = useAuth();
   const [authMethod, setAuthMethod] = useState<'email' | 'nostr' | 'lightning' | 'passkey'>('email');
+  const [cloistrOpen, setCloistrOpen] = useState(false);
   const [lightningAddress, setLightningAddress] = useState('');
   const [lightningChallenge, setLightningChallenge] = useState<LightningChallenge | null>(null);
   const [lightningSignature, setLightningSignature] = useState('');
@@ -86,6 +88,18 @@ export default function Login({ notice }: { notice?: React.ReactNode }) {
       armPasskeyAutofill();
       throw error;
     }
+  };
+
+  // The shared Cloistr dialog makes its own WebAuthn request, and only one
+  // may be pending, so autofill is paused while the dialog is open and
+  // re-armed if it closes without signing in.
+  const openCloistrSignIn = () => {
+    pausePasskeyAutofill();
+    setCloistrOpen(true);
+  };
+  const closeCloistrSignIn = () => {
+    setCloistrOpen(false);
+    if (isWebAuthnAvailable && !leaving.current) armPasskeyAutofill();
   };
 
   const onEmailSubmit = async (data: LoginForm) => {
@@ -166,11 +180,15 @@ export default function Login({ notice }: { notice?: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh flex flex-col bg-cloistr-bg">
+      {/* The shared Header renders no Sign In when signed-out auth comes without
+          onSignIn, so it opens the same Cloistr sign-in as the page's button,
+          the way Space wires it. */}
       <Header
         activeServiceId="vault"
-        auth={{ authenticated: false }}
+        auth={{ authenticated: false, onSignIn: openCloistrSignIn }}
         signerUrl={getServiceConfig().signerUrl}
       />
+      {cloistrOpen && <CloistrSignIn onDone={closeCloistrSignIn} />}
       <div className="flex-1 flex items-center justify-center">
       <div className="max-w-md w-full space-y-8 p-8">
         <div className="card">
@@ -192,6 +210,20 @@ export default function Login({ notice }: { notice?: React.ReactNode }) {
                 {notice}
               </div>
             )}
+            <button
+              type="button"
+              className="btn-primary w-full"
+              style={{ minHeight: '44px' }}
+              onClick={openCloistrSignIn}
+            >
+              Sign in with Cloistr
+            </button>
+            <div className="flex items-center gap-3 text-xs text-cloistr-text-muted">
+              <div className="h-px flex-1 bg-cloistr-border" />
+              or
+              <div className="h-px flex-1 bg-cloistr-border" />
+            </div>
+
             {/* Auth Method Toggle */}
             <div className="grid grid-cols-2 gap-1 bg-cloistr-bg-hover rounded-lg p-1">
               <button

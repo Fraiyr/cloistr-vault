@@ -15,6 +15,7 @@ vi.mock('@cloistr/ui', () => ({
   Header: ({ auth }: any) =>
     auth.authenticated ? <button onClick={auth.onLogout}>Log out</button> : null,
   Footer: () => null,
+  LoginModal: () => null,
   SignerRecovery: () => <p>signer recovery</p>,
   withSignerRetry: (fn: any) => fn(),
   isRetryableSignerError: () => false,
@@ -300,7 +301,7 @@ describe('when the server ends the session', () => {
 });
 
 describe('when a request is refused because another account is signed in here', () => {
-  const OTHER: Reply = { status: 409, data: { code: 'ACCOUNT_MISMATCH', message: 'Someone else signed in here' } };
+  const OTHER: Reply = { status: 409, data: { code: 'ACCOUNT_MISMATCH', message: 'Another account is signed in here' } };
 
   it('names its account on every request, locks, says why, and keeps the unsaved item encrypted', async () => {
     const named: unknown[] = [];
@@ -313,7 +314,7 @@ describe('when a request is refused because another account is signed in here', 
     await typeNewItem();
     fireEvent.click(screen.getByRole('button', { name: 'Add Item' }));
 
-    expect(await screen.findByText('Someone else signed in here')).toBeTruthy();
+    expect(await screen.findByText('Another account is signed in here')).toBeTruthy();
     expect(await screen.findByText(/unsaved item is kept, encrypted/)).toBeTruthy();
     expect(document.body.innerHTML).not.toContain(TYPED);
     expect(puts).toBe(0);
@@ -346,7 +347,7 @@ describe('when a request is refused because another account is signed in here', 
 
     cookie = B;
     fireEvent.click(screen.getByRole('button', { name: 'Add Item' }));
-    expect(await screen.findByText('Someone else signed in here')).toBeTruthy();
+    expect(await screen.findByText('Another account is signed in here')).toBeTruthy();
     expect(vaults[B]).toBe('the vault of B');
     expect(document.body.innerHTML).not.toContain(TYPED);
   }, 60000);

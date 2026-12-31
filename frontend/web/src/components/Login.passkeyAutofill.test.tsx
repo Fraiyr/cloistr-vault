@@ -25,7 +25,7 @@ vi.mock('../contexts/AuthContext', () => ({
   }),
 }));
 
-vi.mock('@cloistr/ui', () => ({ Header: () => null }));
+vi.mock('@cloistr/ui', () => ({ Header: () => null, LoginModal: () => null }));
 vi.mock('@cloistr/collab-common/config', () => ({
   getServiceConfig: () => ({ signerUrl: 'https://signer.example' }),
 }));
