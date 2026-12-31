@@ -766,7 +766,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       toast.success('NIP-05 address verified successfully!');
     } catch (error: any) {
-      const message = error.response?.data?.error || 'NIP-05 verification failed';
+      const message = error.response?.data?.message || 'NIP-05 verification failed';
       toast.error(message);
       throw error;
     }
@@ -777,7 +777,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const response = await axios.get(`/nip05/lookup?address=${encodeURIComponent(nip05Address)}`);
       return response.data;
     } catch (error: any) {
-      const message = error.response?.data?.error || 'NIP-05 lookup failed';
+      const message = error.response?.data?.message || 'NIP-05 lookup failed';
       toast.error(message);
       throw error;
     }

@@ -3,11 +3,9 @@ package auth
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"github.com/coldforge/vault/internal/observability"
 	"log"
-	"net/http"
 	"strings"
 	"time"
 
@@ -23,7 +21,7 @@ type NIP05Response struct {
 }
 
 // VerifyNIP05 verifies a NIP-05 address and links it to a user
-func (a *AuthService) VerifyNIP05(userID uuid.UUID, nip05Address string) error {
+func (a *AuthService) VerifyNIP05(ctx context.Context, userID uuid.UUID, nip05Address string) error {
 	// Parse NIP-05 address
 	parts := strings.Split(nip05Address, "@")
 	if len(parts) != 2 {
@@ -50,9 +48,9 @@ func (a *AuthService) VerifyNIP05(userID uuid.UUID, nip05Address string) error {
 	}
 
 	// Fetch NIP-05 data from the domain
-	verifiedPubkey, relays, err := fetchNIP05(nip05Address)
+	verifiedPubkey, relays, err := fetchNIP05(ctx, nip05Address)
 	if err != nil {
-		return fmt.Errorf("NIP-05 verification failed: %w", err)
+		return err
 	}
 
 	// Check if the verified pubkey matches the user's pubkey
@@ -100,8 +98,8 @@ func (a *AuthService) GetNIP05ForUser(userID uuid.UUID) (string, error) {
 }
 
 // LookupNIP05 looks up a NIP-05 address and returns the pubkey
-func (a *AuthService) LookupNIP05(nip05Address string) (string, []string, error) {
-	return fetchNIP05(nip05Address)
+func (a *AuthService) LookupNIP05(ctx context.Context, nip05Address string) (string, []string, error) {
+	return fetchNIP05(ctx, nip05Address)
 }
 
 // GetNostrJSON returns the NIP-05 JSON data for serving at /.well-known/nostr.json
@@ -163,53 +161,14 @@ func (a *AuthService) GetNostrJSON(ctx context.Context, domain string) (*NIP05Re
 	}, nil
 }
 
-// fetchNIP05 fetches and verifies a NIP-05 address from its domain
-func fetchNIP05(nip05Address string) (string, []string, error) {
-	parts := strings.Split(nip05Address, "@")
-	if len(parts) != 2 {
-		return "", nil, fmt.Errorf("invalid NIP-05 format")
-	}
-	username := parts[0]
-	domain := parts[1]
-
-	// Construct NIP-05 verification URL
-	url := fmt.Sprintf("https://%s/.well-known/nostr.json?name=%s", domain, username)
-
-	// Make HTTP request
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Get(url)
+// fetchNIP05 asks the address's domain for its public key. The reason for a
+// failure goes to the log; the caller gets ErrNIP05Unchecked.
+func fetchNIP05(ctx context.Context, nip05Address string) (string, []string, error) {
+	pubkey, relays, err := newNIP05Fetcher().fetch(ctx, nip05Address)
 	if err != nil {
-		return "", nil, fmt.Errorf("failed to fetch NIP-05 data: %w", err)
+		observability.Warn("NIP-05 lookup failed", "error", err)
+		return "", nil, ErrNIP05Unchecked
 	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		return "", nil, fmt.Errorf("NIP-05 verification failed: HTTP %d", resp.StatusCode)
-	}
-
-	// Parse response
-	var nip05Data NIP05Response
-	if err := json.NewDecoder(resp.Body).Decode(&nip05Data); err != nil {
-		return "", nil, fmt.Errorf("invalid NIP-05 response format: %w", err)
-	}
-
-	// Look up username in names mapping
-	pubkey, exists := nip05Data.Names[username]
-	if !exists {
-		return "", nil, fmt.Errorf("username not found in NIP-05 data: %s", username)
-	}
-
-	// Validate public key format
-	if len(pubkey) != 64 {
-		return "", nil, fmt.Errorf("invalid public key length in NIP-05 data")
-	}
-
-	// Get relays if available
-	var relays []string
-	if r, ok := nip05Data.Relays[pubkey]; ok {
-		relays = r
-	}
-
 	return pubkey, relays, nil
 }
 

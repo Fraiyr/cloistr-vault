@@ -120,12 +120,6 @@ func SetupRouter(authService *auth.AuthService, vaultService VaultService, folde
 			auth.POST("/recover", ContentTypeMiddleware(), handlers.RecoverAccount)
 		}
 
-		// NIP-05 public endpoints
-		nip05 := public.Group("/nip05")
-		{
-			nip05.GET("/lookup", handlers.LookupNIP05)
-		}
-
 		// WebAuthn public endpoints (for login)
 		webauthn := public.Group("/auth/webauthn")
 		{
@@ -168,6 +162,7 @@ func SetupRouter(authService *auth.AuthService, vaultService VaultService, folde
 		// NIP-05 routes (authenticated)
 		nip05 := protected.Group("/nip05")
 		{
+			nip05.GET("/lookup", handlers.LookupNIP05)
 			nip05.POST("/verify", ContentTypeMiddleware(), handlers.VerifyNIP05)
 		}
 		
@@ -362,11 +357,6 @@ func SetupTestRouter(authService *auth.AuthService, vaultService VaultService, f
 			auth.POST("/recover", handlers.RecoverAccount)
 		}
 
-		nip05 := public.Group("/nip05")
-		{
-			nip05.GET("/lookup", handlers.LookupNIP05)
-		}
-
 		webauthn := public.Group("/auth/webauthn")
 		{
 			webauthn.POST("/login/begin", handlers.WebAuthnBeginLogin)
@@ -398,6 +388,7 @@ func SetupTestRouter(authService *auth.AuthService, vaultService VaultService, f
 
 		nip05 := protected.Group("/nip05")
 		{
+			nip05.GET("/lookup", handlers.LookupNIP05)
 			nip05.POST("/verify", handlers.VerifyNIP05)
 		}
 

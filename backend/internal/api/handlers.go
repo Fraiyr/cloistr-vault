@@ -565,7 +565,7 @@ func (h *Handlers) VerifyNIP05(c *gin.Context) {
 	}
 
 	// Verify the NIP-05 address
-	err = h.authService.VerifyNIP05(userID, req.NIP05Address)
+	err = h.authService.VerifyNIP05(c.Request.Context(), userID, req.NIP05Address)
 	if err != nil {
 		errors.BadRequest(errors.CodeValidationFailed, fmt.Sprintf("NIP-05 verification failed: %v", err)).Abort(c)
 		return
@@ -585,9 +585,9 @@ func (h *Handlers) LookupNIP05(c *gin.Context) {
 		return
 	}
 
-	pubkey, relays, err := h.authService.LookupNIP05(address)
+	pubkey, relays, err := h.authService.LookupNIP05(c.Request.Context(), address)
 	if err != nil {
-		errors.NotFound(errors.CodeResourceNotFound, fmt.Sprintf("NIP-05 lookup failed: %v", err)).Abort(c)
+		errors.NotFound(errors.CodeResourceNotFound, "This NIP-05 address could not be checked").Abort(c)
 		return
 	}
 
