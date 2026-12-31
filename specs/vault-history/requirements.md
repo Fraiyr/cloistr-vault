@@ -1,6 +1,8 @@
-Status: DRAFT
+Status: REQUIREMENTS DRAFT
 Owner: cloistr-vault
-Tier: c (it decides which old vault contents stay openable, and with which password)
+Tier: c
+Signed-requirements:
+Signed-design:
 
 # Requirements: earlier saves of a vault
 
