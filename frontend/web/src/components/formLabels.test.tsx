@@ -18,7 +18,7 @@ vi.mock('../contexts/AuthContext', () => ({
 vi.mock('../contexts/VaultContext', () => ({
   useVault: () => ({ vaultData: { entries: [], folders: [{ id: 'f', name: 'Work', created_at: '' }] }, saving: false, registerDraft: () => () => {} }),
 }));
-vi.mock('@cloistr/ui', () => ({ Header: () => null }));
+vi.mock('@cloistr/ui', () => ({ Header: () => null, LoginModal: () => null }));
 vi.mock('react-hot-toast', () => {
   const toast: any = vi.fn();
   toast.success = vi.fn();

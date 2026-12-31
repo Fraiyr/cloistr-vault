@@ -15,6 +15,7 @@ vi.mock('@cloistr/ui', () => ({
   Header: ({ auth }: any) =>
     auth.authenticated ? <button onClick={auth.onLogout}>Log out</button> : null,
   Footer: () => null,
+  LoginModal: () => null,
   SignerRecovery: () => <p>signer recovery</p>,
   withSignerRetry: (fn: any) => fn(),
   isRetryableSignerError: () => false,
