@@ -43,7 +43,7 @@ it.each([
   ['null', null],
   ['an array', []],
   ['an unknown type', { type: 'bitcoin-wallet', name: 'x' }],
-  ['no name', { type: 'login', name: '' }],
+  ['a name that is not text', { type: 'login', name: 5 }],
   ['fields that are not text', { type: 'login', name: 'x', fields: { password: 5 } }],
   ['notes that are not text', { type: 'note', name: 'x', notes: { a: 1 } }],
   ['a folder id that is not text', { type: 'login', name: 'x', folder_id: 7 }],
@@ -77,4 +77,17 @@ it('accepts an older export (no format, no folders) under the same item checks',
 it('refuses any other JSON that merely has an item list', () => {
   expect(parse({ entries: [{ type: 'login', name: 'x' }] })).toThrow(/no format/);
   expect(parse({ exported_at: T, folders: [], entries: [] })).toThrow(/no format/);
+});
+
+it.each([
+  ['an empty name', ''],
+  ['a blank name', '   '],
+  ['no name', undefined],
+])('imports an item with %s as Untitled, keeping the rest of the file', (_what, name) => {
+  const items = parseVaultExport(JSON.stringify(good({ entries: [
+    { type: 'login', name: 'GitHub' },
+    { type: 'note', name, notes: 'kept' },
+  ] })));
+  expect(items.map((i) => i.entry.name)).toEqual(['GitHub', 'Untitled']);
+  expect(items[1].entry.notes).toBe('kept');
 });
