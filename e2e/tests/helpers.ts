@@ -139,6 +139,8 @@ export async function deleteAccount(page: Page, a: Account) {
 /** Signing in as the account, the way a person would, is refused. */
 export async function expectGone(page: Page, a: Account) {
   await page.goto('/login', { waitUntil: 'networkidle' });
+  // Before the timer below starts: this wait can be longer than the timer.
+  await paceAuth(page, 6);
   const answer = page.waitForResponse((r) => r.url().endsWith('/api/v1/auth/login') && r.request().method() === 'POST');
   await signInForm(page, a);
   expect((await answer).status(), 'the deleted account must not sign in').toBe(401);
