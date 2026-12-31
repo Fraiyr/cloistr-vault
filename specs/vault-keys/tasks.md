@@ -29,6 +29,7 @@ Nothing here merges until the operator signs the requirements.
   Blocked: operator signature and the data-model decision.
 - [ ] KT8. K8: auto-lock choice.
   Blocked: operator's answer to the question in K8.
-- [ ] KT9. Tests for what works today: K0d (reload locks), K0e (idle
+- [x] KT9. Tests for what works today: K0d (reload locks), K0e (idle
   lock).
-  Blocked: not started. Tests only, no sign-off needed.
+  Evidence: `App.lock.test.tsx`, shipped in !223 (93ab3a71). Each test fails
+  when the behaviour is taken out (idle lock removed; key put in storage).
