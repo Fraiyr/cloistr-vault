@@ -198,7 +198,6 @@ func (a *AuthService) FinishWebAuthnRegistration(userID uuid.UUID, credName stri
 
 	observability.Info("WebAuthn credential registered",
 		"user_id", userID.String(),
-		"credential_name", credName,
 	)
 
 	return credInfo, nil
@@ -317,7 +316,6 @@ func (a *AuthService) FinishWebAuthnLogin(email string, response *protocol.Parse
 	err = a.updateCredentialUsage(credential.ID, credential.Authenticator.SignCount)
 	if err != nil {
 		observability.Warn("failed to update credential usage",
-			"credential_id", base64.StdEncoding.EncodeToString(credential.ID),
 			"error", err.Error(),
 		)
 	}

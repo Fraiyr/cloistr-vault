@@ -70,7 +70,7 @@ func (a *AuthService) VerifyNIP05(ctx context.Context, userID uuid.UUID, nip05Ad
 		return fmt.Errorf("failed to store NIP-05 address: %w", err)
 	}
 
-	log.Printf("NIP-05 verified for user %s: %s -> %s", userID, nip05Address, nostrPubkey.String[:16]+"...")
+	log.Printf("NIP-05 address verified for user %s", userID)
 	return nil
 }
 
@@ -142,7 +142,7 @@ func (a *AuthService) GetNostrJSON(ctx context.Context, domain string) (*NIP05Re
 				}
 				// Log but don't fail - fall through to defaults
 				if err != nil {
-					log.Printf("Failed to get relay prefs for %s: %v", pubkey[:16], err)
+					log.Printf("Failed to get relay prefs for %s: %v", observability.ShortKey(pubkey), err)
 				}
 			}
 
@@ -166,7 +166,7 @@ func (a *AuthService) GetNostrJSON(ctx context.Context, domain string) (*NIP05Re
 func fetchNIP05(ctx context.Context, nip05Address string) (string, []string, error) {
 	pubkey, relays, err := newNIP05Fetcher().fetch(ctx, nip05Address)
 	if err != nil {
-		observability.Warn("NIP-05 lookup failed", "error", err)
+		observability.Warn("NIP-05 lookup failed", "error", nip05Reason(err))
 		return "", nil, ErrNIP05Unchecked
 	}
 	return pubkey, relays, nil

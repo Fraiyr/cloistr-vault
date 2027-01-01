@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -117,6 +118,28 @@ func (f *nip05Fetcher) fetch(ctx context.Context, address string) (string, []str
 		return "", nil, errors.New("invalid public key")
 	}
 	return pubkey, data.Relays[pubkey], nil
+}
+
+// nip05Reason is why a lookup failed, for the log. What the network says names
+// the address the person typed, so only the kind of failure is kept of that.
+func nip05Reason(err error) string {
+	var asked *url.Error
+	if !errors.As(err, &asked) {
+		return err.Error()
+	}
+	var dns *net.DNSError
+	var cert *tls.CertificateVerificationError
+	switch {
+	case errors.Is(err, errNIP05NotPublic):
+		return errNIP05NotPublic.Error()
+	case asked.Timeout():
+		return "timed out"
+	case errors.As(err, &dns):
+		return "host name not resolved"
+	case errors.As(err, &cert):
+		return "certificate refused"
+	}
+	return "request failed"
 }
 
 // checkNIP05Domain refuses what can only name something internal: IP addresses

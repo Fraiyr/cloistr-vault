@@ -75,7 +75,6 @@ func SetupRouter(authService *auth.AuthService, vaultService VaultService, folde
 	router := newEngine()
 
 	// Global middleware - use observability for logging and metrics
-	router.Use(gin.Recovery())
 	router.Use(observability.LoggingMiddleware())
 	router.Use(observability.MetricsMiddleware())
 	router.Use(ErrorHandlingMiddleware())
