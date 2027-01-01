@@ -7,7 +7,7 @@ import { copySecret, CLEAR_AFTER_MS, type ClipboardEnv } from './clipboard';
 function fakeEnv(opts: { focused?: boolean; readRefused?: boolean; clearRefused?: boolean } = {}) {
   let content = 'something earlier';
   let focused = opts.focused ?? true;
-  let timer: (() => void) | null = null;
+  const timers: (() => void)[] = [];
   const focusFns: (() => void)[] = [];
   const reads = { count: 0 };
   const env: ClipboardEnv = {
@@ -24,7 +24,7 @@ function fakeEnv(opts: { focused?: boolean; readRefused?: boolean; clearRefused?
     },
     hasFocus: () => focused,
     onFocusOnce: (fn) => { focusFns.push(fn); },
-    setTimer: (fn, ms) => { expect(ms).toBe(CLEAR_AFTER_MS); timer = fn; },
+    setTimer: (fn, ms) => { expect(ms).toBe(CLEAR_AFTER_MS); timers.push(fn); },
   };
   const settle = () => new Promise((r) => setTimeout(r, 0));
   return {
@@ -32,7 +32,8 @@ function fakeEnv(opts: { focused?: boolean; readRefused?: boolean; clearRefused?
     reads,
     get content() { return content; },
     set content(v: string) { content = v; },
-    async fire() { timer!(); await settle(); },
+    /** Runs the oldest timer still waiting. */
+    async fire() { timers.shift()!(); await settle(); },
     async focus() { focused = true; focusFns.splice(0).forEach((f) => f()); await settle(); },
   };
 }
@@ -70,13 +71,13 @@ it('leaves the clipboard alone if something else was copied since', async () => 
   expect(info).not.toHaveBeenCalled();
 });
 
-it('when the clipboard cannot be read, leaves it and says the secret is still there', async () => {
+it('when the clipboard cannot be read, leaves it and says the secret may still be there', async () => {
   const f = fakeEnv({ readRefused: true });
   const info = vi.fn();
   await copySecret('s3cret', 'password', { info }, f.env);
   await f.fire();
   expect(f.content).toBe('s3cret');
-  expect(info).toHaveBeenCalledWith('The password is still on your clipboard');
+  expect(info).toHaveBeenCalledWith('The password may still be on your clipboard');
   expect(info).not.toHaveBeenCalledWith('Clipboard cleared');
 });
 
@@ -87,4 +88,29 @@ it('never claims it cleared when clearing is refused', async () => {
   await f.fire();
   expect(info).toHaveBeenCalledWith('The code is still on your clipboard');
   expect(info).not.toHaveBeenCalledWith('Clipboard cleared');
+});
+
+it('the same secret copied twice is cleared by the second timer, not the first', async () => {
+  const f = fakeEnv();
+  const info = vi.fn();
+  await copySecret('s3cret', 'password', { info }, f.env);
+  await copySecret('s3cret', 'password', { info }, f.env);
+  await f.fire();
+  expect(f.content).toBe('s3cret');
+  expect(info).not.toHaveBeenCalled();
+  await f.fire();
+  expect(f.content).toBe('');
+  expect(info).toHaveBeenCalledTimes(1);
+});
+
+it('copied again while the first clear waits for focus: coming back does not clear it early', async () => {
+  const f = fakeEnv({ focused: false });
+  const info = vi.fn();
+  await copySecret('s3cret', 'password', { info }, f.env);
+  await f.fire();
+  await copySecret('s3cret', 'password', { info }, f.env);
+  await f.focus();
+  expect(f.content).toBe('s3cret');
+  await f.fire();
+  expect(f.content).toBe('');
 });
