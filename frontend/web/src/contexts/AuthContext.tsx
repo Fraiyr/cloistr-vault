@@ -230,6 +230,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    */
   const [signerProbeError, setSignerProbeError] = useState<unknown | null>(null);
   const [signerKeys, setSignerKeys] = useState<string[]>([]);
+  // Counts the questions for them, so that a late answer is not kept.
+  const signerKeysAsked = useRef(0);
+  // They are one person's. The next one in this tab must not sign out as them.
+  const forgetSignerKeys = () => {
+    signerKeysAsked.current += 1;
+    setSignerKeys([]);
+  };
   const [sessionEnded, setSessionEnded] = useState<{ returnTo: string; otherAccount?: boolean } | null>(null);
 
   // Every request names this account. A layout effect, so it is set before any
@@ -254,6 +261,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSessionEnded({ returnTo: pageToReturnTo(), otherAccount });
         setToken(null);
         setUser(null);
+        forgetSignerKeys();
         setSessionMode(null);
       }
       return Promise.reject(error);
@@ -398,6 +406,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const endedToken = token;
       setToken(null);
       setUser(null);
+      forgetSignerKeys();
       setSessionMode(null);
       setSignerProbeError(null);
       if (!endedToken || localStorage.getItem('vault_token') === endedToken) {
@@ -586,12 +595,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // For signing out: says which sessions are this person's own. Not needed to
   // work, so nothing waits for it and a failure leaves only the key shown.
   const loadSignerKeys = async (): Promise<void> => {
-    setSignerKeys([]);
+    forgetSignerKeys();
+    const asked = signerKeysAsked.current;
     try {
       const resp = await fetch(`${getServiceConfig().signerUrl}/api/v1/keys`, { credentials: 'include' });
       if (!resp.ok) return;
       const body = await resp.json();
       const keys: any[] = Array.isArray(body) ? body : body?.keys ?? [];
+      if (asked !== signerKeysAsked.current) return;
       setSignerKeys(keys.map((k) => k?.pubkey).filter((k) => typeof k === 'string'));
     } catch {
       // as above
@@ -1150,6 +1161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionEnded(null);
     setToken(null);
     setUser(null);
+    forgetSignerKeys();
     setSessionMode(null);
     setSignerProbeError(null);
     localStorage.removeItem('vault_token');
@@ -1170,6 +1182,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionEnded(null);
     setToken(null);
     setUser(null);
+    forgetSignerKeys();
     setSessionMode(null);
     setSignerProbeError(null);
     localStorage.removeItem('vault_token');
