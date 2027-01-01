@@ -11,7 +11,7 @@ interface UnlockModalProps {
 
 export default function UnlockModal({ onUnlock }: UnlockModalProps) {
   const { isLocked, unlock, unlockWithPasskey, passkeyUnlockAvailable, loading } = useVault();
-  const { logout, user } = useAuth();
+  const { logout, user, signerKeys } = useAuth();
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -61,7 +61,7 @@ export default function UnlockModal({ onUnlock }: UnlockModalProps) {
     // header's Sign Out does. Without it the signer signs the person straight
     // back in on the next load, and a different account is never reachable.
     logout();
-    void endSignerSession(getServiceConfig().signerUrl);
+    void endSignerSession(getServiceConfig().signerUrl, user?.nostr_pubkey ?? user?.pubkey, signerKeys);
   };
 
   if (!isLocked) return null;

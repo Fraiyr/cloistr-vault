@@ -126,6 +126,17 @@ it.each([
   expect(screen.queryByText(words)).toBeNull();
 });
 
+it('a signer that now uses another account is refused before it signs', async () => {
+  methods = ['nostr'];
+  user = { id: 'a', nostr_pubkey: 'somebody-else' };
+  open();
+  fireEvent.click(await screen.findByText('Use your Cloistr sign-in'));
+  fireEvent.click(screen.getByText('connect'));
+  expect(await screen.findByText(/now using another account/, {}, { timeout: 5000 })).toBeTruthy();
+  expect(signer.signEvent).not.toHaveBeenCalled();
+  expect(bodies()).toEqual([]);
+});
+
 it('Cloistr sign-in: cancelling it goes back to the choices', async () => {
   methods = ['nostr'];
   open();

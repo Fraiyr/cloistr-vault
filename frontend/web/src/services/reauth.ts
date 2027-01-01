@@ -64,11 +64,16 @@ export interface EventSigner {
   signEvent(event: any): Promise<unknown>;
 }
 
-export async function proveWithNostr(signer: EventSigner, action: ReauthAction): Promise<string> {
+export const OTHER_KEY_MESSAGE = 'Your signer is now using another account. Switch it back and try again.';
+
+/** `account`: the key (hex) this page is signed in as; any other is refused. */
+export async function proveWithNostr(signer: EventSigner, action: ReauthAction, account?: string): Promise<string> {
+  const pubkey = await signer.getPublicKey();
+  if (account && pubkey !== account) throw new Error(OTHER_KEY_MESSAGE);
   const { challenge, tag } = (await axios.post('/auth/reauth/nostr/challenge')).data;
   const signed = await signer.signEvent({
     kind: 22242,
-    pubkey: await signer.getPublicKey(),
+    pubkey,
     created_at: Math.floor(Date.now() / 1000),
     tags: [['challenge', challenge], [tag, '1'], [ORIGIN_EVENT_TAG, window.location.origin]],
     content: '',
