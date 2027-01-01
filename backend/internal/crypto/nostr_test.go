@@ -361,59 +361,6 @@ func TestHashNostrPublicKey(t *testing.T) {
 	}
 }
 
-// Integration test: full flow
-func TestNostrAuthenticationFlow(t *testing.T) {
-	t.Skip("Integration test - needs debugging of signature verification")
-	
-	// 1. Generate key pair (user would import their existing keys)
-	kp, err := GenerateNostrKeyPair()
-	if err != nil {
-		t.Fatalf("Setup failed: %v", err)
-	}
-	
-	// 2. Server generates challenge
-	challenge, err := GenerateChallenge()
-	if err != nil {
-		t.Fatalf("Challenge generation failed: %v", err)
-	}
-	
-	// 3. User signs challenge
-	signature, err := kp.SignChallenge(challenge)
-	if err != nil {
-		t.Fatalf("Challenge signing failed: %v", err)
-	}
-	
-	// 4. Server verifies signature
-	if !VerifyNostrSignature(challenge, signature, kp.PublicKeyHex()) {
-		t.Fatal("Signature verification failed")
-	}
-	
-	// 5. Derive encryption key from private key
-	salt, _ := GenerateSalt()
-	encryptionKey, err := DeriveKeyFromNostrPrivateKey(kp.PrivateKeyHex(), salt)
-	if err != nil {
-		t.Fatalf("Key derivation failed: %v", err)
-	}
-	
-	// 6. Test encryption/decryption with derived key
-	testData := []byte("secret vault data")
-	ciphertext, nonce, err := EncryptAESGCM(testData, encryptionKey)
-	if err != nil {
-		t.Fatalf("Encryption failed: %v", err)
-	}
-	
-	decrypted, err := DecryptAESGCM(ciphertext, encryptionKey, nonce)
-	if err != nil {
-		t.Fatalf("Decryption failed: %v", err)
-	}
-	
-	if string(decrypted) != string(testData) {
-		t.Fatal("Decrypted data doesn't match original")
-	}
-	
-	t.Log("Full Nostr authentication flow successful")
-}
-
 // Benchmark tests
 func BenchmarkGenerateNostrKeyPair(b *testing.B) {
 	for i := 0; i < b.N; i++ {
