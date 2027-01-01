@@ -1,4 +1,4 @@
-import * as ui from '@cloistr/ui';
+import { endSignerSession as shared } from '@cloistr/ui';
 
 /**
  * Ends this person's session at the Cloistr signer; @cloistr/ui tells them if
@@ -11,7 +11,5 @@ import * as ui from '@cloistr/ui';
  */
 export async function endSignerSession(signerUrl: string, account: string | null | undefined, ownKeys: readonly string[] = []): Promise<void> {
   if (!account) return;
-  // The name is an argument from @cloistr/ui 0.59 on; 0.58 ignores it.
-  const end = ui.endSignerSession as (url: string, account: string, ownKeys: readonly string[]) => Promise<boolean>;
-  await end(signerUrl, account, ownKeys);
+  await shared(signerUrl, account, ownKeys);
 }

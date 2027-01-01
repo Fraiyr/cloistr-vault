@@ -6,6 +6,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import axios from 'axios';
+import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { BrowserRouter } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import App from './App';
@@ -23,7 +24,9 @@ vi.mock('@cloistr/collab-common/config', async (original) => ({
   getServiceConfig: () => ({ signerUrl: 'https://signer.test', relayUrl: 'wss://relay.test' }),
 }));
 
-const PUBKEY = 'ab'.repeat(32);
+// A real key: the shared package checks the signature an extension gives.
+const SECRET = generateSecretKey();
+const PUBKEY = getPublicKey(SECRET);
 const API = 'https://signer.test/api/v1';
 const originalAdapter = axios.defaults.adapter;
 const json = (body: unknown, status = 200) =>
@@ -125,7 +128,7 @@ it('password: the page goes on to the vault by itself', async () => {
 }, 30_000);
 
 it('browser extension: signs in to Vault with it, and leaves no connection behind', async () => {
-  const signEvent = vi.fn(async (e: any) => ({ ...e, id: 'i', sig: 's' }));
+  const signEvent = vi.fn(async (e: any) => finalizeEvent(e, SECRET));
   (window as any).nostr = { getPublicKey: async () => PUBKEY, signEvent };
   await openWindow();
   await choose(/other|more|advanced/i);
