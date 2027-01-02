@@ -2,6 +2,7 @@ import { test as base, expect, type Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { checkTarget } from './target';
 
 export interface Account { email: string; password: string }
 
@@ -10,7 +11,12 @@ export interface Account { email: string; password: string }
 const AUTH_PER_MINUTE = 24;
 const authCalls: number[] = [];
 
-export const test = base.extend({
+export const test = base.extend<{ target: void }>({
+  // For every test, and before a browser opens.
+  target: [async ({ baseURL }, use) => {
+    checkTarget(baseURL);
+    await use();
+  }, { auto: true }],
   page: async ({ page }, use) => {
     page.on('request', (r) => { if (r.url().includes('/api/v1/auth/')) authCalls.push(Date.now()); });
     // Other clients on this address share the limit, so pacing alone cannot
@@ -19,6 +25,7 @@ export const test = base.extend({
     // sees the real answer.
     await page.route('**/api/v1/auth/**', async (route) => {
       for (let attempt = 0; ; attempt++) {
+        checkTarget(route.request().url()); // sent from Node: a redirect in the browser does not apply
         const response = await route.fetch().catch(() => null);
         if (!response) return route.abort().catch(() => {}); // the page is closing
         if (response.status() !== 429 || attempt === 3) return route.fulfill({ response });
