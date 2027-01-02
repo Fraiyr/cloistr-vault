@@ -269,6 +269,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => axios.interceptors.response.eject(id);
   }, []);
 
+  // Signed in some other way: an unreachable signer no longer matters, and must
+  // neither cover the vault nor be asked again. A layout effect, so that the
+  // error screen does not show first.
+  useLayoutEffect(() => {
+    if (user) setSignerProbeError(null);
+  }, [user]);
+
   // Keep probe-error state in a ref so the visibilitychange handler always
   // reads the current value without being torn down and re-registered on every
   // state change (the same pattern useRelayReconnect uses for authState).
