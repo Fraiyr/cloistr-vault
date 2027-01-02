@@ -79,7 +79,7 @@ export async function reachOpenVault(page: Page, a: Account) {
   const unlock = page.locator('#masterPassword');
   // The sign-in form, not the sign-up form that is still on screen for a
   // moment after "Create Account" is pressed.
-  const signIn = page.locator('form:has(input[name=email]):not(:has(input[name=confirmPassword])) input[name=email]');
+  const signIn = page.locator('form:has(input[name=email]):not(:has(input[name=confirmPassword])):has(button[type=submit]:enabled) input[name=email]');
   for (let i = 0; i < 3; i++) {
     await expect(add.or(unlock).or(signIn).first()).toBeVisible({ timeout: 30_000 });
     if (await add.isVisible()) return;
@@ -98,7 +98,11 @@ export async function signInForm(page: Page, a: Account) {
   await paceAuth(page);
   await page.locator('input[name=email]').fill(a.email);
   await page.locator('input[name=password]').fill(a.password);
+  // The form stays on screen while the sign-in runs, so its being visible does
+  // not mean nobody is signed in: wait for the answer, or for there being none.
+  const asked = page.waitForRequest((r) => r.url().endsWith('/api/v1/auth/login'));
   await page.locator('form button[type=submit]').first().click();
+  await (await asked).response();
 }
 
 export async function signUp(page: Page, a: Account) {
