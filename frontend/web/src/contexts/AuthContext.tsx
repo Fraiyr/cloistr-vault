@@ -913,7 +913,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       toast.success('Successfully logged in with passkey!');
     } catch (error: any) {
-      const message = error.response?.data?.message || error.message || 'Passkey login failed';
+      // The server does not say whether an address has a passkey, so this is
+      // also what somebody without one gets: name the other ways in.
+      const message = error?.name === 'NotAllowedError'
+        ? 'No passkey was used. If you have none for this email address, sign in another way.'
+        : error.response?.data?.message || error.message || 'Passkey login failed';
       toast.error(message);
       throw error;
     } finally {
