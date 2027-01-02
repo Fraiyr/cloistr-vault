@@ -3,11 +3,16 @@ package database_test
 import (
 	"database/sql"
 	"errors"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 
+	"github.com/coldforge/vault/internal/config"
+	"github.com/coldforge/vault/internal/database"
 	"github.com/coldforge/vault/internal/testutil/pgtest"
 )
 
@@ -94,5 +99,50 @@ func TestWithTransaction_KeepsNothingUnlessItSucceeds(t *testing.T) {
 	}()
 	if exists("panic@example.test") {
 		t.Error("a transaction that panicked was saved")
+	}
+}
+
+// A password is taken exactly as given: nothing in it is read as a setting.
+func TestNewDatabase_PasswordIsNotReadAsSettings(t *testing.T) {
+	admin := pgtest.FreshDB(t)
+	server := map[string]string{}
+	for _, setting := range strings.Fields(os.Getenv(pgtest.DSNEnv)) {
+		k, v, _ := strings.Cut(setting, "=")
+		server[k] = v
+	}
+
+	for _, password := range []string{
+		"two words",
+		"x sslmode=verify-full",
+		`it's a back\slash\`,
+		" spaces around ",
+	} {
+		t.Run(password, func(t *testing.T) {
+			role := "vault_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+			if _, err := admin.Exec(`CREATE ROLE ` + role + ` LOGIN PASSWORD ` + pq.QuoteLiteral(password)); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if _, err := admin.Exec(`DROP ROLE ` + role); err != nil {
+					t.Error(err)
+				}
+			})
+
+			cfg := config.DatabaseConfig{
+				Host: server["host"], Port: server["port"], User: role,
+				Password: password, DBName: "postgres", SSLMode: "disable",
+			}
+			db, err := database.NewDatabase(&cfg)
+			if err != nil {
+				t.Fatalf("the right password was refused: %v", err)
+			}
+			_ = db.Close()
+
+			cfg.Password = password + "x"
+			if db, err := database.NewDatabase(&cfg); err == nil {
+				_ = db.Close()
+				t.Error("a wrong password was accepted, so this server does not check them and the test proves nothing")
+			}
+		})
 	}
 }

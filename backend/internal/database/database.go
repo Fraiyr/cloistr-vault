@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 	
 	"github.com/coldforge/vault/internal/config"
@@ -20,11 +21,20 @@ type DB struct {
 	config *config.DatabaseConfig
 }
 
+var dsnEscape = strings.NewReplacer(`\`, `\\`, `'`, `\'`)
+
+// dsnValue quotes one value for the connection string. Unquoted, a password
+// with a space is cut there, its rest is read as further settings, and the
+// driver quotes it in its error.
+// TODO: use pgdsn.Value once a cloistr-common release has it.
+func dsnValue(v string) string { return "'" + dsnEscape.Replace(v) + "'" }
+
 // NewDatabase creates a new database connection
 func NewDatabase(cfg *config.DatabaseConfig) (*DB, error) {
 	dsn := fmt.Sprintf(
 		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
-		cfg.Host, cfg.Port, cfg.User, cfg.Password, cfg.DBName, cfg.SSLMode,
+		dsnValue(cfg.Host), dsnValue(cfg.Port), dsnValue(cfg.User),
+		dsnValue(cfg.Password), dsnValue(cfg.DBName), dsnValue(cfg.SSLMode),
 	)
 	
 	db, err := sql.Open("postgres", dsn)
