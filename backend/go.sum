@@ -1,5 +1,5 @@
-git.aegis-hq.xyz/coldforge/cloistr-common v0.6.0 h1:ggUzixrbHuwRDsv4Ghi21aeeEnOL2h1MORHBMrzgKEw=
-git.aegis-hq.xyz/coldforge/cloistr-common v0.6.0/go.mod h1:inkjqkLYNiZerVLP2v3ugm+deuV3Xhhrk8MMJF3NIq4=
+git.aegis-hq.xyz/coldforge/cloistr-common v0.9.0 h1:qFb0/ZnrLXKMDRKHDdFbJZ3pzzaNygQGnSsf0Zom+18=
+git.aegis-hq.xyz/coldforge/cloistr-common v0.9.0/go.mod h1:jV88tHDwpnXwlCGqbLiqDAZNttd7CfRCgEoiWZ2zq0g=
 github.com/Azure/go-ansiterm v0.0.0-20250102033503-faa5f7b0171c h1:udKWzYgxTojEKWjV8V+WSxDXJ4NFATAsZjh8iIbsQIg=
 github.com/Azure/go-ansiterm v0.0.0-20250102033503-faa5f7b0171c/go.mod h1:xomTg63KZ2rFqZQzSB4Vz2SUXa1BpHTVz9L5PTmPC4E=
 github.com/DATA-DOG/go-sqlmock v1.5.2 h1:OcvFkGmslmlZibjAjaHm3L//6LiuBgolP7OputlJIzU=

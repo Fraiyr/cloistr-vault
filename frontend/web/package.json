@@ -13,10 +13,10 @@
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0"
   },
   "dependencies": {
-    "@cloistr/auth": "^1.4.2",
-    "@cloistr/collab-common": "^0.8.0",
+    "@cloistr/auth": "^2.0.4",
+    "@cloistr/collab-common": "^0.11.1",
     "@cloistr/tailwind-config": "^0.1.0",
-    "@cloistr/ui": "^0.58.2",
+    "@cloistr/ui": "^0.60.0",
     "@cloistr/vault-crypto": "file:../../packages/vault-crypto",
     "@noble/hashes": "^2.4.0",
     "@tailwindcss/forms": "^0.5.11",
@@ -38,6 +38,7 @@
     "tailwindcss": "^3.4.19"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^14.3.1",
     "@testing-library/user-event": "^14.6.8",

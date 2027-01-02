@@ -23,7 +23,10 @@ vi.mock('@cloistr/collab-common/config', async (original) => ({
 }));
 
 const PASSWORD = 'a-master-password';
+/** The sign-out carries who signs out, so compare without the query. */
+const isSignOut = (url: unknown) => String(url).split('?')[0] === LOGOUT;
 const LOGOUT = 'https://signer.test/api/v1/users/session/logout';
+const PUBKEY = 'ab'.repeat(32);
 const originalAdapter = axios.defaults.adapter;
 let signerAnswer: () => Promise<any>;
 let revoked: unknown[];
@@ -52,10 +55,10 @@ beforeEach(async () => {
     return { data: { encrypted_data: blob, version: 1 }, status: 200, statusText: '', headers: {}, config: c };
   };
   vi.stubGlobal('fetch', vi.fn((url: any) =>
-    String(url) === LOGOUT ? signerAnswer() : Promise.resolve({ ok: false, status: 404, json: async () => ({}) })));
+    isSignOut(url) ? signerAnswer() : Promise.resolve({ ok: false, status: 404, json: async () => ({}) })));
   localStorage.setItem('vault_token', 'token-1');
   localStorage.setItem('vault_token_saved_at', String(Date.now()));
-  localStorage.setItem('vault_user', JSON.stringify({ id: 'a', email: 'a@example.invalid', nostr_pubkey: 'ab'.repeat(32) }));
+  localStorage.setItem('vault_user', JSON.stringify({ id: 'a', email: 'a@example.invalid', nostr_pubkey: PUBKEY }));
   window.history.replaceState(null, '', '/');
 });
 
@@ -79,7 +82,7 @@ async function openAndUnlock() {
 // From @cloistr/ui 0.52.2 the signer sign-out is the shared one (see
 // services/signerSession.ts), and so is its notice when the signer does not confirm.
 const signOutNotice = () => document.getElementById('cloistr-signout-notice')?.textContent ?? null;
-const signerCalls = () => vi.mocked(fetch).mock.calls.filter(([u]) => String(u) === LOGOUT).length;
+const signerCalls = () => vi.mocked(fetch).mock.calls.filter(([u]) => isSignOut(u)).length;
 
 it('clears everything in the same click when neither server ever answers', async () => {
   signerAnswer = () => new Promise(() => {});
@@ -109,10 +112,7 @@ it.each([
 }, 60000);
 
 it('gives up on a silent signer after five seconds and says so', async () => {
-  signerAnswer = () => new Promise((_resolve, reject) => {
-    const signal = vi.mocked(fetch).mock.calls.at(-1)![1]!.signal!;
-    signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
-  });
+  signerAnswer = () => new Promise(() => {});
   await openAndUnlock();
   vi.useFakeTimers();
   fireEvent.click(screen.getByRole('menuitem', { name: 'Sign Out' }));
@@ -123,11 +123,23 @@ it('gives up on a silent signer after five seconds and says so', async () => {
 }, 60000);
 
 it('still ends both sessions when all is well', async () => {
-  signerAnswer = () => Promise.resolve({ ok: true, status: 200 });
+  signerAnswer = () => Promise.resolve({ ok: true, status: 200, json: async () => ({ account: PUBKEY }) });
   await openAndUnlock();
   fireEvent.click(screen.getByRole('menuitem', { name: 'Sign Out' }));
   await waitFor(() => expect(revoked).toEqual(['Bearer token-1']));
   expect(signerCalls()).toBe(1);
+  // The real package names this person, so the signer cannot end somebody else's session.
+  const call = vi.mocked(fetch).mock.calls.find(([u]) => isSignOut(u))!;
+  expect(new URL(String(call[0])).searchParams.getAll('account')).toEqual([PUBKEY]);
   expect(signOutNotice()).toBeNull();
   expect(toast.error).not.toHaveBeenCalled();
+}, 60000);
+
+it('somebody else has signed in to the signer since: it refuses, and the page says so', async () => {
+  signerAnswer = () => Promise.resolve({ ok: false, status: 409, json: async () => ({ code: 'account_mismatch' }) });
+  await openAndUnlock();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Sign Out' }));
+  await waitFor(() => expect(signOutNotice()).toMatch(/another account/i));
+  expect(screen.queryByText('Private item')).toBeNull();
+  expect(localStorage.getItem('vault_token')).toBeNull();
 }, 60000);

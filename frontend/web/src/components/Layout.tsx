@@ -10,7 +10,7 @@ interface LayoutProps {
 }
 
 export default function Layout({ children }: LayoutProps) {
-  const { user, logout } = useAuth();
+  const { user, logout, signerKeys } = useAuth();
   const navigate = useNavigate();
 
   const isAuthenticated = user !== null;
@@ -24,7 +24,7 @@ export default function Layout({ children }: LayoutProps) {
     if (!(e.target as Element).closest('.cloistr-user-menu-logout')) return;
     e.stopPropagation();
     void logout();
-    void endSignerSession(getServiceConfig().signerUrl);
+    void endSignerSession(getServiceConfig().signerUrl, pubkey, signerKeys);
   };
 
   return (

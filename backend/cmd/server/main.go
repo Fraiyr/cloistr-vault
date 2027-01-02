@@ -22,11 +22,7 @@ import (
 
 func main() {
 	// Initialize structured logger (JSON to stdout for k8s/loki)
-	logLevel := os.Getenv("LOG_LEVEL")
-	if logLevel == "" {
-		logLevel = "info"
-	}
-	observability.InitLogger(logLevel)
+	observability.InitLogger(os.Getenv("LOG_LEVEL"))
 
 	observability.Info("starting coldforge vault api server",
 		"version", "1.0.0",
@@ -154,6 +150,7 @@ func main() {
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
+		ErrorLog:     observability.ServerErrorLog(),
 	}
 
 	// Start server in a goroutine

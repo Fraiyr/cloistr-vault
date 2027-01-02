@@ -222,7 +222,7 @@ export default function Settings() {
         setLookupError('This NIP-05 address resolves to a different pubkey than yours');
       }
     } catch (error: any) {
-      setLookupError(error.response?.data?.error || 'Lookup failed');
+      setLookupError(error.response?.data?.message || 'Lookup failed');
     } finally {
       setNip05Busy(false);
     }

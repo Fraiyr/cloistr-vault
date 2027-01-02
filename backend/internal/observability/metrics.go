@@ -88,10 +88,7 @@ func MetricsHandler() gin.HandlerFunc {
 func MetricsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
-		path := c.FullPath()
-		if path == "" {
-			path = c.Request.URL.Path
-		}
+		path, method := routeOf(c), knownMethod(c.Request.Method)
 
 		// Process request
 		c.Next()
@@ -105,8 +102,8 @@ func MetricsMiddleware() gin.HandlerFunc {
 		status := strconv.Itoa(c.Writer.Status())
 
 		// Record metrics
-		RequestsTotal.WithLabelValues(c.Request.Method, path, status).Inc()
-		RequestDuration.WithLabelValues(c.Request.Method, path).Observe(duration.Seconds())
+		RequestsTotal.WithLabelValues(method, path, status).Inc()
+		RequestDuration.WithLabelValues(method, path).Observe(duration.Seconds())
 
 		// Record errors
 		if c.Writer.Status() >= 400 {

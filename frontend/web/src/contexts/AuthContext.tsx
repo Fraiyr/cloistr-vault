@@ -6,7 +6,7 @@ import { endSignerSession } from '../services/signerSession';
 import { accountName, isOtherAccount, setRequestAccount } from '../services/requestAccount';
 import { getServiceConfig } from '@cloistr/collab-common/config';
 import { deriveAuthKey, normalizeEmail } from '../crypto/vault';
-import { EventSigner, ORIGIN_EVENT_TAG, withProof } from '../services/reauth';
+import { EventSigner, ORIGIN_EVENT_TAG, OTHER_KEY_MESSAGE, withProof } from '../services/reauth';
 
 /** Shown when a request never got an answer, so it is not mistaken for a refusal. */
 const UNREACHABLE_MESSAGE = 'Could not reach Vault. Check your connection and try again.';
@@ -111,6 +111,8 @@ interface AuthContextType {
   signerProbeError: unknown | null;
   /** Re-runs the signer probe. Call from a recovery screen, not silently. */
   retrySignerProbe: () => Promise<void>;
+  /** All keys (hex) of the person the signer session belongs to, once known. */
+  signerKeys: string[];
   /**
    * Asks the signer once more whether someone is signed in, and signs them in
    * here if so. For the sign-in page: a signer that does not answer is only
@@ -135,6 +137,16 @@ axios.defaults.withCredentials = true;
 
 /** When Vault saved its session token (ms), to compare with signedOutAt(). */
 const TOKEN_SAVED_AT_KEY = 'vault_token_saved_at';
+
+/** When someone last signed out of Vault here on purpose; other tabs follow. */
+const SIGNED_OUT_KEY = 'vault_signed_out_at';
+const tellOtherTabs = (): void => {
+  try {
+    localStorage.setItem(SIGNED_OUT_KEY, String(Date.now()));
+  } catch {
+    // Storage full or blocked: never a reason not to sign out here.
+  }
+};
 
 /**
  * Build a fetch error with a code that classifySignerError (from @cloistr/ui)
@@ -217,6 +229,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * 401/403 is a genuine "no session" and leaves this null — login IS correct.
    */
   const [signerProbeError, setSignerProbeError] = useState<unknown | null>(null);
+  const [signerKeys, setSignerKeys] = useState<string[]>([]);
+  // Counts the questions for them, so that a late answer is not kept.
+  const signerKeysAsked = useRef(0);
+  // They are one person's. The next one in this tab must not sign out as them.
+  const forgetSignerKeys = () => {
+    signerKeysAsked.current += 1;
+    setSignerKeys([]);
+  };
   const [sessionEnded, setSessionEnded] = useState<{ returnTo: string; otherAccount?: boolean } | null>(null);
 
   // Every request names this account. A layout effect, so it is set before any
@@ -241,6 +261,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSessionEnded({ returnTo: pageToReturnTo(), otherAccount });
         setToken(null);
         setUser(null);
+        forgetSignerKeys();
         setSessionMode(null);
       }
       return Promise.reject(error);
@@ -385,6 +406,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const endedToken = token;
       setToken(null);
       setUser(null);
+      forgetSignerKeys();
       setSessionMode(null);
       setSignerProbeError(null);
       if (!endedToken || localStorage.getItem('vault_token') === endedToken) {
@@ -401,7 +423,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .catch(() => {});
       }
     };
-    return onSignedOutElsewhere(() => since, signOutHere);
+    const stop = onSignedOutElsewhere(() => since, signOutHere);
+    // Signed out of Vault in another tab. An email account leaves no shared
+    // mark, because it has no Cloistr session to end.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === SIGNED_OUT_KEY && e.newValue) signOutHere();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      stop();
+      window.removeEventListener('storage', onStorage);
+    };
   }, [user, sessionMode, token]);
 
   /**
@@ -532,6 +564,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(signerUser);
         setSessionMode('signer');
         localStorage.setItem('vault_session_mode', 'signer');
+        void loadSignerKeys();
         return 'signed-in';
       } else {
         // Genuine no-session from the server. Clearing this flag is correct:
@@ -556,6 +589,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         localStorage.removeItem('vault_session_mode');
       }
       return 'unreachable';
+    }
+  };
+
+  // For signing out: says which sessions are this person's own. Not needed to
+  // work, so nothing waits for it and a failure leaves only the key shown.
+  const loadSignerKeys = async (): Promise<void> => {
+    forgetSignerKeys();
+    const asked = signerKeysAsked.current;
+    try {
+      const resp = await fetch(`${getServiceConfig().signerUrl}/api/v1/keys`, { credentials: 'include' });
+      if (!resp.ok) return;
+      const body = await resp.json();
+      const keys: any[] = Array.isArray(body) ? body : body?.keys ?? [];
+      if (asked !== signerKeysAsked.current) return;
+      setSignerKeys(keys.map((k) => k?.pubkey).filter((k) => typeof k === 'string'));
+    } catch {
+      // as above
     }
   };
 
@@ -627,6 +677,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         tags: [['challenge', data.challenge], [ORIGIN_EVENT_TAG, window.location.origin]],
         content: '',
       });
+      // The account can be switched in the extension while it asks.
+      if (signed?.pubkey && signed.pubkey !== pubkey) throw new Error(OTHER_KEY_MESSAGE);
       if (signal?.aborted) throw new Error('cancelled');
       const response = await axios.post('/auth/login', {
         method: 'nostr',
@@ -669,7 +721,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         expiresAt: response.data.expires_at,
       };
     } catch (error: any) {
-      const message = error.response?.data?.error || 'Failed to get Lightning challenge';
+      const message = error.response?.data?.message || 'Failed to get Lightning challenge';
       toast.error(message);
       throw error;
     } finally {
@@ -700,7 +752,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       toast.success('Successfully logged in with Lightning!');
     } catch (error: any) {
-      const message = error.response?.data?.error || 'Lightning login failed';
+      const message = error.response?.data?.message || 'Lightning login failed';
       toast.error(message);
       throw error;
     } finally {
@@ -739,7 +791,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       toast.success('Account created successfully with Nostr! Please log in.');
     } catch (error: any) {
-      const message = error.response?.data?.error || 'Nostr registration failed';
+      const message = error.response?.data?.message || 'Nostr registration failed';
       toast.error(message);
       throw error;
     } finally {
@@ -861,7 +913,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       toast.success('Successfully logged in with passkey!');
     } catch (error: any) {
-      const message = error.response?.data?.error || error.message || 'Passkey login failed';
+      const message = error.response?.data?.message || error.message || 'Passkey login failed';
       toast.error(message);
       throw error;
     } finally {
@@ -934,7 +986,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Step 3: Send credential to server
       await finishDiscoverableLogin(sessionId, credential);
     } catch (error: any) {
-      const message = error.response?.data?.error || error.message || 'Passkey login failed';
+      const message = error.response?.data?.message || error.message || 'Passkey login failed';
       toast.error(message);
       throw error;
     } finally {
@@ -983,7 +1035,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Before the user picks a passkey, a failure (say, the rate limit on
       // the challenge request) is not theirs to hear about; after, it is.
       if (picked) {
-        toast.error(error?.response?.data?.error || error?.message || 'Passkey login failed');
+        toast.error(error?.response?.data?.message || error?.message || 'Passkey login failed');
       }
       return 'failed';
     }
@@ -1057,7 +1109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return finishResponse.data.credential;
     } catch (error: any) {
-      const message = error.response?.data?.error || error.message || 'Failed to register passkey';
+      const message = error.response?.data?.message || error.message || 'Failed to register passkey';
       toast.error(message);
       throw error;
     }
@@ -1068,7 +1120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const response = await axios.get('/user/webauthn/credentials');
       return response.data.credentials || [];
     } catch (error: any) {
-      const message = error.response?.data?.error || 'Failed to list passkeys';
+      const message = error.response?.data?.message || 'Failed to list passkeys';
       toast.error(message);
       throw error;
     }
@@ -1079,7 +1131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await axios.delete(`/user/webauthn/credentials/${encodeURIComponent(credentialId)}`, withProof(proof));
       toast.success('Passkey removed successfully');
     } catch (error: any) {
-      const message = error.response?.data?.error || 'Failed to remove passkey';
+      const message = error.response?.data?.message || 'Failed to remove passkey';
       toast.error(message);
       throw error;
     }
@@ -1090,7 +1142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await axios.put(`/user/webauthn/credentials/${encodeURIComponent(credentialId)}`, { name });
       toast.success('Passkey renamed successfully');
     } catch (error: any) {
-      const message = error.response?.data?.error || 'Failed to rename passkey';
+      const message = error.response?.data?.message || 'Failed to rename passkey';
       toast.error(message);
       throw error;
     }
@@ -1105,9 +1157,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       toast.error(error.response?.data?.message || 'Could not delete the account');
       throw error;
     }
+    tellOtherTabs();
     setSessionEnded(null);
     setToken(null);
     setUser(null);
+    forgetSignerKeys();
     setSessionMode(null);
     setSignerProbeError(null);
     localStorage.removeItem('vault_token');
@@ -1124,9 +1178,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Clear this page before telling any server: VaultContext locks the vault
     // when the session goes, and that must not wait on the network.
     // In signer mode the .cloistr.xyz cookie stays valid; vault just forgets it.
+    tellOtherTabs();
     setSessionEnded(null);
     setToken(null);
     setUser(null);
+    forgetSignerKeys();
     setSessionMode(null);
     setSignerProbeError(null);
     localStorage.removeItem('vault_token');
@@ -1170,6 +1226,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessionMode,
     signerProbeError,
     retrySignerProbe,
+    signerKeys,
     checkSignerSession: doSignerProbe,
     sessionEnded,
   };

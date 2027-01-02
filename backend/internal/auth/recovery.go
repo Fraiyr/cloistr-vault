@@ -130,60 +130,6 @@ func (a *AuthService) ValidateRecoveryCode(userID uuid.UUID, code string) (bool,
 	return false, nil
 }
 
-// InitiatePasswordReset starts the password reset process
-func (a *AuthService) InitiatePasswordReset(email string) error {
-	// Verify user exists
-	var userID uuid.UUID
-	err := a.db.QueryRow(`
-		SELECT u.id 
-		FROM users u 
-		JOIN auth_methods am ON u.id = am.user_id 
-		WHERE am.identifier = $1 AND am.type = 'email'`,
-		email).Scan(&userID)
-	
-	if err != nil {
-		if err == sql.ErrNoRows {
-			// Don't reveal whether user exists for security
-			return nil
-		}
-		return fmt.Errorf("database error: %w", err)
-	}
-	
-	// Generate reset token
-	resetToken, err := crypto.GenerateChallenge()
-	if err != nil {
-		return fmt.Errorf("failed to generate reset token: %w", err)
-	}
-	
-	// In a real implementation, this would:
-	// 1. Store the reset token with expiration
-	// 2. Send email to user with reset link
-	// 3. Log the reset attempt for security
-	
-	// For now, we'll just log it
-	fmt.Printf("Password reset requested for user %s, token: %s\n", email, resetToken)
-	
-	// TODO: Implement email sending
-	// TODO: Store reset token in database with expiration
-	// TODO: Create audit log entry
-	
-	return nil
-}
-
-// CompletePasswordReset completes the password reset process
-func (a *AuthService) CompletePasswordReset(resetToken string, newPassword string) error {
-	// In a real implementation, this would:
-	// 1. Validate the reset token
-	// 2. Ensure token hasn't expired
-	// 3. Update the user's password
-	// 4. Invalidate all existing sessions
-	// 5. Generate new recovery codes
-	// 6. Log the password change
-	
-	// TODO: Implement full password reset flow
-	return fmt.Errorf("password reset not fully implemented yet")
-}
-
 // RecoveryCodeLogin allows login with a recovery code
 func (a *AuthService) RecoveryCodeLogin(email string, recoveryCode string) (*models.AuthResponse, error) {
 	// Get user

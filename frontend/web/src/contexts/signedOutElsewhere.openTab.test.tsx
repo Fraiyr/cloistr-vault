@@ -7,6 +7,7 @@ import React from 'react';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import axios from 'axios';
+import { setTestRuntimeConfig } from '@cloistr/collab-common/testing';
 import { AuthProvider, useAuth } from './AuthContext';
 import { VaultProvider, useVault } from './VaultContext';
 import * as vaultCrypto from '../crypto/vault';
@@ -58,7 +59,7 @@ async function openUnlocked() {
 afterEach(() => { delete (window as any).__CLOISTR_CONFIG__; });
 beforeEach(() => {
   // What the container serves at /config.js: it names the shared cookies.
-  (window as any).__CLOISTR_CONFIG__ = { signerUrl: 'https://signer.cloistr.xyz', environment: 'production' };
+  setTestRuntimeConfig({ signerUrl: 'https://signer.cloistr.xyz', environment: 'production' });
   localStorage.clear();
   vi.restoreAllMocks();
   delete axios.defaults.headers.common['Authorization'];

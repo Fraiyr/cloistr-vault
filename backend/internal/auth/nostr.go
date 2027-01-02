@@ -14,6 +14,7 @@ import (
 	"github.com/coldforge/vault/internal/crypto"
 	"github.com/coldforge/vault/internal/identity"
 	"github.com/coldforge/vault/internal/models"
+	"github.com/coldforge/vault/internal/observability"
 	"github.com/google/uuid"
 )
 
@@ -57,7 +58,7 @@ func (a *AuthService) issueNostrChallenge(pubkey, purpose string, userID uuid.UU
 		return nil, err
 	}
 
-	log.Printf("Generated Nostr challenge for pubkey: %s", pubkey[:16]+"...")
+	log.Printf("Generated Nostr challenge for pubkey: %s", observability.ShortKey(pubkey))
 	return challenge, nil
 }
 
@@ -182,7 +183,7 @@ func (a *AuthService) AuthenticateWithNostr(pubkey, signedEventJSON string) (*mo
 		return nil, "", err
 	}
 
-	log.Printf("Nostr authentication verified for pubkey: %s", pubkey[:16]+"...")
+	log.Printf("Nostr authentication verified for pubkey: %s", observability.ShortKey(pubkey))
 
 	// Check if user exists with this pubkey
 	var user models.User
@@ -219,7 +220,7 @@ func (a *AuthService) AuthenticateWithNostr(pubkey, signedEventJSON string) (*mo
 
 // createNostrUser auto-creates a user account from Nostr public key
 func (a *AuthService) createNostrUser(pubkey string) (*models.User, string, error) {
-	log.Printf("Auto-creating user from Nostr pubkey: %s", pubkey[:16]+"...")
+	log.Printf("Auto-creating user from Nostr pubkey: %s", observability.ShortKey(pubkey))
 
 	tx, err := a.db.Begin()
 	if err != nil {
@@ -274,6 +275,6 @@ func (a *AuthService) createNostrUser(pubkey string) (*models.User, string, erro
 		DisplayName: identity.FormatNpubShort(pubkey),
 	}
 
-	log.Printf("Auto-created Nostr user: %s with display name: %s", userID.String(), user.DisplayName)
+	log.Printf("Auto-created Nostr user: %s", userID.String())
 	return user, token, nil
 }

@@ -98,7 +98,7 @@ func (s *LightningIdentityService) ReserveIdentity(userID uuid.UUID, username st
 		return nil, fmt.Errorf("failed to create lightning identity: %w", err)
 	}
 
-	log.Printf("Reserved Lightning Address: %s for user: %s", lightningAddr, userID.String())
+	log.Printf("Reserved a Lightning address for user: %s", userID.String())
 	return identity, nil
 }
 

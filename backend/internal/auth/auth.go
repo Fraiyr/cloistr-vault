@@ -303,7 +303,6 @@ func (a *AuthService) registerNostrUser(req *models.RegisterRequest) (*models.Re
 	observability.Info("user registered",
 		"user_id", userID.String(),
 		"method", "nostr",
-		"display_name", user.DisplayName,
 	)
 
 	return &models.RegisterResponse{
@@ -616,7 +615,7 @@ func (a *AuthService) findOrProvision(pubkey string) (*models.User, error) {
 
 	observability.Info("signer-provisioned vault user",
 		"user_id", userID.String(),
-		"pubkey_prefix", pubkey[:16],
+		"pubkey_prefix", observability.ShortKey(pubkey),
 	)
 
 	user = models.User{
@@ -677,7 +676,7 @@ func (a *AuthService) RecoverAccount(req *models.RecoveryRequest) (*models.AuthR
 
 	if err != nil {
 		if err == sql.ErrNoRows {
-			observability.Warn("recovery attempt for unknown email", "email", req.Email)
+			observability.Warn("recovery attempt for unknown email")
 			return nil, ErrUserNotFound
 		}
 		return nil, fmt.Errorf("database error: %w", err)

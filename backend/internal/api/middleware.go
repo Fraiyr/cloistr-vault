@@ -61,11 +61,6 @@ func SecurityHeadersMiddleware(signerURL, relayURL string) gin.HandlerFunc {
 	})
 }
 
-// LoggingMiddleware logs HTTP requests
-func LoggingMiddleware() gin.HandlerFunc {
-	return gin.Logger()
-}
-
 // resolveSignerPubkey validates a Cloistr signer session and returns the
 // associated pubkey, or "" if absent / unreachable. byCookie is true when the
 // browser's cookie decided it, not a credential the client chose. It forwards the caller's
@@ -160,7 +155,7 @@ func AuthMiddleware(authService *auth.AuthService, signer config.AuthConfig) gin
 		if pubkey, byCookie := resolveSignerPubkey(c, signer); pubkey != "" {
 			user, err := authService.FindOrProvisionByNostrPubkey(pubkey)
 			if err != nil {
-				observability.Error("signer user provision failed", "error", err, "pubkey_prefix", pubkey[:min(16, len(pubkey))])
+				observability.Error("signer user provision failed", "error", err, "pubkey_prefix", observability.ShortKey(pubkey))
 				errors.ServiceUnavailable(errors.CodeServiceUnavailable, "Could not load your account, try again shortly", 5).Abort(c)
 				return
 			}
@@ -185,7 +180,7 @@ func AuthMiddleware(authService *auth.AuthService, signer config.AuthConfig) gin
 
 // ErrorHandlingMiddleware handles panics and errors
 func ErrorHandlingMiddleware() gin.HandlerFunc {
-	return gin.Recovery()
+	return observability.RecoveryMiddleware()
 }
 
 // RequestTimeoutMiddleware adds timeout to requests

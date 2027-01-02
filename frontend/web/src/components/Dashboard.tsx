@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useVault, VaultEntry } from '../contexts/VaultContext';
 import { KeyRound, Globe, StickyNote, CreditCard, User, Star, Eye, EyeOff, Copy, ExternalLink, Shield, Plus, Lock, Search, PanelLeftClose, PanelLeft, Timer, Download, Upload, Paperclip, Settings2, CheckCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { copySecret, isSecretField } from '../clipboard';
 import VaultEntryModal from './VaultEntryModal';
 import FolderTree from './FolderTree';
 import SecurityAudit from './SecurityAudit';
@@ -47,7 +48,10 @@ function TotpCodeDisplay({ secret }: { secret: string }) {
       </span>
       <span className={`text-sm ${color}`}>{seconds}s</span>
       <button
-        onClick={() => navigator.clipboard.writeText(code).then(() => toast.success('Code copied'))}
+        onClick={() => copySecret(code, 'code', { info: (m) => toast(m) }).then(
+          () => toast.success('Code copied'),
+          () => toast.error('Failed to copy to clipboard'),
+        )}
         className="p-1 text-cloistr-text-muted hover:text-cloistr-text"
         style={{ minHeight: '44px', minWidth: '44px' }}
         title="Copy code"
@@ -175,9 +179,15 @@ export default function Dashboard() {
     setShowPasswords(prev => ({ ...prev, [entryId]: !prev[entryId] }));
   };
 
-  const copyToClipboard = async (text: string, label: string) => {
+  // Whatever can be secret is cleared from the clipboard again after 30 s
+  // (vault-core R24).
+  const copyToClipboard = async (text: string, label: string, secret: boolean) => {
     try {
-      await navigator.clipboard.writeText(text);
+      if (secret) {
+        await copySecret(text, label.toLowerCase(), { info: (m) => toast(m) });
+      } else {
+        await navigator.clipboard.writeText(text);
+      }
       toast.success(`${label} copied to clipboard`);
     } catch {
       toast.error('Failed to copy to clipboard');
@@ -545,7 +555,7 @@ export default function Dashboard() {
                       <div className="flex items-center gap-1 flex-shrink-0 ml-2">
                         {entry.fields.username && (
                           <button
-                            onClick={(e) => { e.stopPropagation(); copyToClipboard(entry.fields.username, 'Username'); }}
+                            onClick={(e) => { e.stopPropagation(); copyToClipboard(entry.fields.username, 'Username', false); }}
                             className="p-1 text-cloistr-text-muted hover:text-cloistr-text opacity-0 group-hover:opacity-100 transition-opacity"
                             style={{ minHeight: '44px', minWidth: '36px' }}
                             title="Copy username"
@@ -555,7 +565,7 @@ export default function Dashboard() {
                         )}
                         {entry.fields.password && (
                           <button
-                            onClick={(e) => { e.stopPropagation(); copyToClipboard(entry.fields.password, 'Password'); }}
+                            onClick={(e) => { e.stopPropagation(); copyToClipboard(entry.fields.password, 'Password', true); }}
                             className="p-2 text-cloistr-text-muted hover:text-cloistr-text"
                             style={{ minHeight: '44px', minWidth: '36px' }}
                             title="Copy password"
@@ -643,7 +653,7 @@ export default function Dashboard() {
                                 {showPasswords[selectedEntry.id] ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                               </button>
                               <button
-                                onClick={() => copyToClipboard(value, key)}
+                                onClick={() => copyToClipboard(value, fieldLabel(key), isSecretField(key))}
                                 aria-label={`Copy ${fieldLabel(key)}`}
                                 className="p-1 text-cloistr-text-muted hover:text-cloistr-text"
                                 style={{ minHeight: '32px', minWidth: '32px' }}
@@ -663,7 +673,7 @@ export default function Dashboard() {
                             />
                             <div className="absolute inset-y-0 right-0 flex items-center space-x-1 pr-2">
                               <button
-                                onClick={() => copyToClipboard(value, key)}
+                                onClick={() => copyToClipboard(value, fieldLabel(key), isSecretField(key))}
                                 aria-label={`Copy ${fieldLabel(key)}`}
                                 className="p-1 text-cloistr-text-muted hover:text-cloistr-text"
                                 style={{ minHeight: '32px', minWidth: '32px' }}
@@ -713,7 +723,7 @@ export default function Dashboard() {
                           <div className="flex items-center gap-2">
                             <input id={`detail-custom-${i}`} type="text" value={cf.value} readOnly className="input flex-1 pr-10" />
                             <button
-                              onClick={() => copyToClipboard(cf.value, cf.label)}
+                              onClick={() => copyToClipboard(cf.value, cf.label, true)}
                               aria-label={`Copy ${cf.label}`}
                               className="p-1 text-cloistr-text-muted hover:text-cloistr-text"
                               style={{ minHeight: '32px', minWidth: '32px' }}
@@ -787,7 +797,7 @@ export default function Dashboard() {
                       <button
                         className="btn-outline"
                         style={{ minHeight: '44px' }}
-                        onClick={() => copyToClipboard(selectedEntry.fields.username, 'Username')}
+                        onClick={() => copyToClipboard(selectedEntry.fields.username, 'Username', false)}
                         title="Copy username"
                       >
                         <User className="h-4 w-4 mr-1" />
@@ -798,7 +808,7 @@ export default function Dashboard() {
                       <button
                         className="btn-primary"
                         style={{ minHeight: '44px' }}
-                        onClick={() => copyToClipboard(selectedEntry.fields.password, 'Password')}
+                        onClick={() => copyToClipboard(selectedEntry.fields.password, 'Password', true)}
                         title="Copy password"
                       >
                         <Copy className="h-4 w-4 mr-1" />

@@ -40,7 +40,7 @@ export function ReauthProvider({ children }: { children: ReactNode }) {
   return (
     <ReauthContext.Provider value={confirmIdentity}>
       {children}
-      {action && user && <ReauthDialog email={user.email} action={action} onDone={finish} />}
+      {action && user && <ReauthDialog email={user.email} account={user.nostr_pubkey ?? user.pubkey} action={action} onDone={finish} />}
     </ReauthContext.Provider>
   );
 }
@@ -51,8 +51,9 @@ export function useConfirmIdentity(): ConfirmIdentity {
   return confirm;
 }
 
-function ReauthDialog({ email, action, onDone }: {
+function ReauthDialog({ email, account, action, onDone }: {
   email?: string;
+  account?: string;
   action: ReauthAction;
   onDone: (proof: string | null) => void;
 }) {
@@ -98,7 +99,7 @@ function ReauthDialog({ email, action, onDone }: {
       <NostrAuthProvider storage={null} autoRestore={false}>
         <SignerConfirm
           action={action}
-          onSigner={(signer) => attempt(() => proveWithNostr(signer, action))}
+          onSigner={(signer) => attempt(() => proveWithNostr(signer, action, account))}
           onClose={closeSigner}
         />
       </NostrAuthProvider>
@@ -155,7 +156,7 @@ function ReauthDialog({ email, action, onDone }: {
           </button>
         )}
         {has('nostr') && extension && (
-          <button type="button" className="btn-outline w-full" style={{ minHeight: '44px' }} disabled={busy} onClick={() => attempt(() => proveWithNostr(extension, action))}>
+          <button type="button" className="btn-outline w-full" style={{ minHeight: '44px' }} disabled={busy} onClick={() => attempt(() => proveWithNostr(extension, action, account))}>
             <Key className="h-4 w-4 mr-2" aria-hidden="true" /> Use your browser extension
           </button>
         )}

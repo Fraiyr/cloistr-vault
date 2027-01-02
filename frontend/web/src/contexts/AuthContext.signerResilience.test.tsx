@@ -28,6 +28,7 @@
  * runtime behaviour. They are the evidence that the fix works.
  */
 
+import { setTestRuntimeConfig } from '@cloistr/collab-common/testing';
 import React from 'react';
 import { render, screen, waitFor, act, renderHook } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -134,10 +135,7 @@ describe('AuthContext signer probe resilience (Parts 1-2)', () => {
 
   it('probes the signer named by runtime config, not the production literal', async () => {
     // What the container serves at /config.js in staging.
-    (window as any).__CLOISTR_CONFIG__ = {
-      signerUrl: 'https://signer.staging.cloistr.xyz',
-      environment: 'staging',
-    };
+    setTestRuntimeConfig({ signerUrl: 'https://signer.staging.cloistr.xyz', environment: 'staging' });
     try {
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(buildUnauthorizedResponse());
       const wrapper = ({ children }: { children: React.ReactNode }) => (

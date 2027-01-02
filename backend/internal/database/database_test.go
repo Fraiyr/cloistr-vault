@@ -6,36 +6,7 @@ import (
 	
 	"github.com/coldforge/vault/internal/config"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
-
-func TestNewDatabase(t *testing.T) {
-	// Skip integration tests that require actual database
-	t.Skip("Integration test - requires PostgreSQL database")
-	
-	cfg := &config.DatabaseConfig{
-		Host:     "localhost",
-		Port:     "5432",
-		User:     "test_user",
-		Password: "test_password",
-		DBName:   "test_db",
-		SSLMode:  "disable",
-	}
-	
-	db, err := NewDatabase(cfg)
-	require.NoError(t, err)
-	require.NotNil(t, db)
-	
-	defer func() { _ = db.Close() }()
-	
-	// Test connection
-	err = db.HealthCheck()
-	assert.NoError(t, err)
-	
-	// Test stats
-	stats := db.GetStats()
-	assert.GreaterOrEqual(t, stats.MaxOpenConnections, 1)
-}
 
 func TestDatabaseConfiguration(t *testing.T) {
 	cfg := &config.DatabaseConfig{
@@ -82,55 +53,6 @@ func TestBaseRepository(t *testing.T) {
 	
 	assert.NotNil(t, repo)
 	assert.Equal(t, db, repo.db)
-}
-
-func TestWithTransaction(t *testing.T) {
-	t.Skip("Integration test - requires PostgreSQL database")
-	
-	// This test would require:
-	// 1. Real database connection
-	// 2. Test transaction rollback on error
-	// 3. Test transaction commit on success
-	// 4. Test panic recovery and rollback
-}
-
-func TestRunMigrations(t *testing.T) {
-	t.Skip("Integration test - requires PostgreSQL database and migration files")
-	
-	// This test would require:
-	// 1. Real database connection
-	// 2. Migration files available
-	// 3. Test migration up/down
-	// 4. Test migration idempotency
-}
-
-func TestCleanupExpiredSessions(t *testing.T) {
-	t.Skip("Integration test - requires PostgreSQL database")
-	
-	// This test would require:
-	// 1. Real database connection with schema
-	// 2. Insert test sessions (some expired, some active)
-	// 3. Run cleanup
-	// 4. Verify only expired sessions were deleted
-}
-
-func TestHealthCheck(t *testing.T) {
-	t.Skip("Integration test - requires PostgreSQL database")
-	
-	// This test would require:
-	// 1. Real database connection
-	// 2. Test successful health check
-	// 3. Test health check with database down
-}
-
-func TestDatabaseStats(t *testing.T) {
-	t.Skip("Integration test - requires PostgreSQL database")
-	
-	// This test would require:
-	// 1. Real database connection
-	// 2. Perform some database operations
-	// 3. Check that stats reflect the operations
-	// 4. Verify connection pool statistics
 }
 
 // Mock database tests (without actual database)
@@ -208,66 +130,5 @@ func TestDatabaseConfigValidation(t *testing.T) {
 			
 			assert.Equal(t, tt.valid, valid)
 		})
-	}
-}
-
-// Integration test setup helper (for when integration tests are enabled)
-func setupTestDatabase(t *testing.T) *DB {
-	t.Helper()
-	
-	cfg := &config.DatabaseConfig{
-		Host:     "localhost",
-		Port:     "5432",
-		User:     "vault_test",
-		Password: "vault_test",
-		DBName:   "vault_test",
-		SSLMode:  "disable",
-	}
-	
-	db, err := NewDatabase(cfg)
-	require.NoError(t, err)
-	
-	// Run migrations
-	err = db.RunMigrations("../../migrations")
-	require.NoError(t, err)
-	
-	return db
-}
-
-// Benchmark tests
-func BenchmarkDatabaseConnection(b *testing.B) {
-	b.Skip("Benchmark test - requires PostgreSQL database")
-	
-	cfg := &config.DatabaseConfig{
-		Host:     "localhost",
-		Port:     "5432", 
-		User:     "vault_test",
-		Password: "vault_test",
-		DBName:   "vault_test",
-		SSLMode:  "disable",
-	}
-	
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		db, err := NewDatabase(cfg)
-		if err != nil {
-			b.Fatal(err)
-		}
-		db.Close()
-	}
-}
-
-func BenchmarkHealthCheck(b *testing.B) {
-	b.Skip("Benchmark test - requires PostgreSQL database")
-	
-	db := setupTestDatabase(&testing.T{})
-	defer db.Close()
-	
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		err := db.HealthCheck()
-		if err != nil {
-			b.Fatal(err)
-		}
 	}
 }
