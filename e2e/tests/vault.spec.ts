@@ -229,6 +229,25 @@ test('adding a passkey says so and lists it without a reload (R39)', async ({ pa
   }
 });
 
+test('an email account reaches its settings and signs out from the open vault', async ({ page }) => {
+  const a = throwaway();
+  await signUp(page, a);
+  try {
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await expect(page.locator('#delete-confirm')).toBeVisible();
+    await expect(page.locator('#masterPassword')).toHaveCount(0);
+    await expectNoSidewaysScroll(page);
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await expect(page).toHaveURL(/\/login/);
+    await page.reload();
+    await expect(page.locator('input[name=email]')).toBeVisible();
+    await signInForm(page, a);
+    await reachOpenVault(page, a);
+  } finally {
+    await deleteAccount(page, a);
+  }
+});
+
 test.fixme('a Lock button locks at once (vault-keys K3, !206)', async () => {});
 
 /** Settings, past the lock screen when a full page load locked the vault. */
